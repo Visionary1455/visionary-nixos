@@ -18,6 +18,6 @@
     ./niri.nix
     ./lamco-rdp-server.nix
     ./yazi.nix
-    ./xray.nix
+    ./frpc.nix
   ];
 }

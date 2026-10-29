@@ -11,7 +11,7 @@
 - **文件管理**：Dolphin（GUI，含 ark/KIO 全家桶）+ yazi（终端 TUI，带 PDF/视频/图片/压缩包预览）
 - **开发工具**：VSCode（Wayland IME + 微软 CDN 绕过）、opencode（AI 助手，常驻 server 服务）、Neovim（clangd LSP + lldb-dap 调试 + clang-format）、lazygit（TUI Git）、delta（Git diff 左右分栏）、全套 LSP（nix/nil、gopls、zls、typescript、lua、python 等）
 - **网络与远程**：NetworkManager、OpenSSH、lamco-rdp-server 远程桌面（RDP，端口 3389）、Clash Verge Rev（mihomo 内核，TUN 模式）
-- **服务**：ddns-go（阿里云 DDNS，IPv4/IPv6 双栈）、opencode server（端口 4096）、xray（本地代理服务）
+- **服务**：ddns-go（阿里云 DDNS，IPv4/IPv6 双栈）、opencode server（端口 4096）、frpc + frpc-web（frp 客户端及本地 Web 管理面板）
 - **硬件与系统**：AMD CPU/核显（nixos-hardware）、Mesa 图形栈、PipeWire 音频、蓝牙（overskride）、禁用睡眠
 - **游戏**：Steam（gamescope 会话）+ Lutris + MangoHud
 - **Nix 优化**：清华/ISCAS 镜像源（flake `nixConfig` + 系统级；首次部署需 `--accept-flake-config`）、自动 GC（14 天）、每周自动升级、500MB 下载缓冲、store 自动优化
@@ -140,7 +140,7 @@ nix fmt
 | `program/opencode.nix` | opencode 配置（server/TUI 插件、AGENTS.md） |
 | `program/nix-skills.nix` | 引入 `nix-skills` Home Manager 模块，把 Nix/NixOS 技能集安装到 `~/.config/opencode/skills` |
 | `program/lamco-rdp-server.nix` | lamco RDP 用户服务（NLA 认证，绑定 niri 图形会话） |
-| `program/xray.nix` | xray 用户级服务（sops-nix 注入凭据，启动前 `-test` 校验） |
+| `program/frpc.nix` | frp 用户级客户端与 Web 管理面板 |
 
 ### overlays（包派生）
 
@@ -150,6 +150,7 @@ nix fmt
 | `Bibata-Modern-Ice.nix` | 鼠标光标主题 |
 | `fcitx5-pinyin-moegirl.nix` / `fcitx5-pinyin-zhwiki.nix` | fcitx5 中文词库 |
 | `lamco-rdp-server.nix` | lamco-rdp-server 1.4.5 源码构建（Wayland/wlroots、NLA、H.264） |
+| `frpc-web.nix` | 固定上游 commit 构建 frpc-web，并适配用户级 systemd 与 `0.0.0.0` 监听 |
 
 ## Neovim C++ 开发环境
 
@@ -228,18 +229,23 @@ journalctl --user -u ddns-go -f
 # opencode server（端口 4096，服务名 opencode2-serve）
 journalctl --user -u opencode2-serve -f
 
-# xray 用户级服务日志
-journalctl --user -u xray -f
+# frpc 用户级服务日志
+journalctl --user -u frpc -f
+
+# frpc-web 管理面板日志
+journalctl --user -u frpc-web -f
 ```
+
+`frpc-web` 监听 `0.0.0.0:7600`，且 NixOS 防火墙对所有来源开放 TCP 7600；首次使用前，在 `~/.config/frpc-web.env` 中设置 `FRP_ADMIN_PASSWORD=<强密码>` 并将文件权限设为 `600`，然后 rebuild。该面板使用明文 HTTP，避免在不可信网络或公网暴露；面板写入的 frpc 配置保存在 `~/.local/state/frpc-web/frpc.toml`，不由 Nix 管理；UI 通过用户级 systemd 控制 `frpc.service`。Web 密码文件是此模块的本地明文例外，不会进入 Nix store。
 
 ## 注意事项
 
-- **无需 `--impure`**：本机凭据由 sops-nix 在 activation 阶段解密注入（`sops.templates` + `sops.placeholder`），ddns-go/xray/opencode 均已改为该方式，纯求值即可部署。纯模式下 flake 只读取 git 已跟踪的文件，新增文件请先 `git add`（或临时用 `path:.`）。
+- **无需 `--impure`**：本机凭据由 sops-nix 在 activation 阶段解密注入（`sops.templates` + `sops.placeholder`），ddns-go/opencode 均已改为该方式，纯求值即可部署。纯模式下 flake 只读取 git 已跟踪的文件，新增文件请先 `git add`（或临时用 `path:.`）。
 - **国内镜像（flake `nixConfig`）**：`flake.nix` 顶层的 `nixConfig.extra-substituters` 让系统 nix.conf 生效前也走清华/ISCAS 镜像。该设置不在 Nix 白名单内，需 `accept-flake-config` 才自动生效：`system/nixos/nix.nix` 已设 `accept-flake-config = true`，但**首次** rebuild 时它尚未写入 `/etc/nix/nix.conf`，故首次请加 `--accept-flake-config`（或对交互提示回答 `y`）。
 - **凭据保密**：所有密钥加密存于 `sops/secrets.yaml`（可安全入库），age 私钥在 `~/.config/sops/age/keys.txt`（严禁入库）。修改凭据后 `sops -e -i sops/secrets.yaml` 再 rebuild。
 - **unstable 引用**：内核来自 `nixpkgs-unstable`，引用统一用 `inputs.nixpkgs-unstable.legacyPackages.<system>`。opencode 2（V2 CLI，命令名 `opencode2`）来自 flake input `llm-agents`（`github:numtide/llm-agents.nix`），不加 `nixpkgs.follows`（见 AGENTS.md）。
 - **`mutable` 文件**：`mutable = true` 的文件被复制而非软链接，且**必须同时 `force = true`**；从配置移除后目标文件不会自动删除。
-- **linger**：用户级服务（ddns-go、opencode2-serve、xray）开机自启依赖 `users.users.visionary.linger = true`。
+- **linger**：用户级服务（ddns-go、opencode2-serve）开机自启依赖 `users.users.visionary.linger = true`。
 - **vscodeCdnUrl**：VSCode 升级后 CDN URL 的 commit/build 号会变，需在 `system/default.nix` 中同步更新。
 - **XWayland**：niri 25.08+ 无内嵌 XWayland，由 `xwayland-satellite` 提供，X11 应用依赖。
 - **硬件配置**：`host/hardware-configuration.nix` 由 `nixos-generate-config` 自动生成；当前手工将 `kvm-intel`/Intel 微码改为 AMD。重新生成会覆盖回 Intel 项，之后需再次改为 `kvm-amd`/AMD 微码。

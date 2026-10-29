@@ -161,7 +161,7 @@ in
   # 挂在 default.target.wants，故无图形会话也启动；4096 已在
   # system/base/networking.nix 对全网放行，认证方式是 Basic（用户名为 opencode）。
   #
-  # 注意：不要照抄 ddns-go/xray 的 ProtectHome/ProtectSystem 加固——serve 需要在用户
+  # 注意：不要照抄其他服务的 ProtectHome/ProtectSystem 加固——serve 需要在用户
   # 家目录读写会话数据库与缓存，还要执行任意 shell 命令，收紧后必然不可用。
   systemd.user.services.opencode2-serve = {
     Unit = {
