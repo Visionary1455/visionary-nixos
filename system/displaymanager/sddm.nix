@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, identity, ... }:
 let
   sddm-candy = pkgs.callPackage ../../overlays/sddm-candy.nix { };
   Bibata-Modern-Ice = pkgs.callPackage ../../overlays/Bibata-Modern-Ice.nix { };
@@ -66,4 +66,13 @@ in
 
   # 默认会话：本机实际使用的桌面环境为 niri（hyprland 未启用）
   services.displayManager.defaultSession = "niri";
+
+  # 开机自动登录：wayvnc 依赖已登录的 niri/Wayland 会话；停在 SDDM 时
+  # graphical-session.target 不会启动，VNC 服务也不会监听。linger 只让
+  # user manager 常驻，不会拉起图形会话，所以这里使用自动登录。
+  # 代价：物理接触机器的人开机即进入桌面；如需恢复登录界面，把 enable 改回 false。
+  services.displayManager.autoLogin = {
+    enable = true;
+    user = identity.username;
+  };
 }

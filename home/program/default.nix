@@ -16,7 +16,7 @@
     ./neovim.nix
     ./nix-skills.nix
     ./niri.nix
-    ./lamco-rdp-server.nix
+    ./wayvnc.nix
     ./yazi.nix
     ./frpc.nix
   ];

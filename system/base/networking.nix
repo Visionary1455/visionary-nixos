@@ -25,11 +25,11 @@
     # };
     firewall = {
       # 4096: opencode server（Basic Auth，HTTP over TCP）
-      # 3389: lamco-rdp-server RDP 服务端（见 home/program/lamco-rdp-server.nix）
+      # 5900: wayvnc VNC 服务端（见 home/program/wayvnc.nix）
       # 7600: frpc-web 管理面板（明文 HTTP，需强密码）
       allowedTCPPorts = [
         4096
-        3389
+        5900
         7600
       ];
     };
