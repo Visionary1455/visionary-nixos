@@ -1,36 +1,19 @@
-# Neovim + C/C++ 开发环境
+# Neovim：LazyVim 发行版
 #
-# 插件全部来自 nixpkgs 的 pkgs.vimPlugins，由 flake.lock 锁定版本，不使用 lazy.nvim
-# （nix-community/neovim-flake 与 folke/lazy.nvim 自带的 flake 均已停止维护）。
-# 这里只声明「装哪些插件」，插件配置全部写在 dotfile/.config/nvim 的 Lua 里。
-#
-# 关键点：插件以裸包名形式声明（不写 config），并且开启 sideloadInitLua，
-# 使 home-manager 不向 ~/.config/nvim 写入任何文件，该目录完全由 dotfile 镜像控制。
+# 分层插件策略：
+#   - lazy.nvim 与 LazyVim 核心由 nix 锁定（nixpkgs vimPlugins，版本随 flake.lock）：
+#     它们经 wrapper 的 packpath 进入 runtimepath，框架本身可离线启动、不漂移；
+#   - LazyVim 标准插件族（snacks.nvim、blink.cmp、nvim-treesitter、lualine 等）由
+#     lazy.nvim 首次启动时从 GitHub 克隆到 ~/.local/share/nvim/lazy，版本写入
+#     ~/.config/nvim/lazy-lock.json（home-manager 对该目录逐文件建链、目录本身
+#     可写，lockfile 不受 HM 管理，可提交进 dotfile 以复现插件版本）。
+#   - 包含配置行为的 Lua 全部写在 dotfile/.config/nvim（LazyVim starter 布局），
+#     本模块只负责「装什么、让 nvim 找得到什么」。
 {
   pkgs,
   dotfile_dir,
   ...
 }:
-let
-  vimPlugins = pkgs.vimPlugins;
-
-  # treesitter 语法：由 nixpkgs 编译为 parser/<lang>.so，随插件进入 runtimepath，
-  # 无需 vim.treesitter.language.add 手动注册，也不会触发 nvim 联网下载。
-  grammar = name: vimPlugins.nvim-treesitter-parsers.${name};
-
-  # nvim-treesitter（master）把官方语言的查询放在插件内的 runtime/queries/<lang>/，
-  # 而 nvim 只在 runtimepath 上按 queries/<lang>/ 查找——插件目录下的 runtime/
-  # 不会自动加入 rtp，于是「parser 在、查询不在」：高亮器能启动却匹配不到任何
-  # 节点，表现就是纯文本无高亮，且不报任何错。nixpkgs 又刻意不给官方语言安装
-  # 查询（neovim/utils.nix 的 installQueries = !isNvimGrammar，注释仍按旧版
-  # 布局假设查询随插件发布），所以这里补一个相对软链把查询暴露到插件根部，
-  # 与 parser/ 一样直接可被 rtp 找到。改用相对路径，store 复制后依然有效。
-  nvimTreesitter = vimPlugins.nvim-treesitter.overrideAttrs (old: {
-    postInstall = (old.postInstall or "") + ''
-      ln -sfn runtime/queries $out/queries
-    '';
-  });
-in
 {
   programs.neovim = {
     enable = true;
@@ -43,7 +26,20 @@ in
     # 从而保证 ~/.config/nvim 只由 dotfile 决定。
     sideloadInitLua = true;
 
-    # 注入到 nvim wrapper 的 PATH 后缀，保证 LSP、格式化、查找、调试器都能被找到
+    # 经 wrapper 引导 init（--cmd dofile，早于用户 init.lua 执行）把两个核心
+    # 插件的 store 路径暴露成 vim.g 变量；dotfile 的 lua/config/lazy.lua 用它们
+    # 作 lazy spec 的 dir，lazy.nvim 便不会重复克隆/升级这两个核心件。
+    initLua = ''
+      vim.g.nix_lazy_nvim = "${pkgs.vimPlugins.lazy-nvim}"
+      vim.g.nix_lazyvim = "${pkgs.vimPlugins.LazyVim}"
+    '';
+
+    # 注入到 nvim wrapper 的 PATH 后缀，保证 LSP、格式化、查找、调试器都能被
+    # 找到；gcc 提供 cc 与 g++，用于 treesitter 在首次打开文件时编译 parser。
+    # tree-sitter 是 nvim treesitter main 分支的必备 CLI（parser.c 生成与编译都
+    # 靠它）；nix 版必须是静态/携 loader 版本，LazyVim 见 PATH 有此命令就不会再
+    # 用 mason 装 GitHub 动态链接版（NixOS 下 stub-ld 无法执行，会导致 parser
+    # 编译失败）。
     extraPackages = with pkgs; [
       clang-tools
       cmake
@@ -55,53 +51,20 @@ in
       git
       which
       gnumake
+      gcc
+      tree-sitter
     ];
 
-    plugins = with vimPlugins; [
-      # --- 基础依赖（其他插件会 require 它们，必须先加载）---
-      plenary-nvim
-      nui-nvim
-      nvim-web-devicons
-
-      # --- 主题 ---
-      catppuccin-nvim
-
-      # --- 语法解析：仅启用 C/C++/CMake，不装无关语言 ---
-      nvimTreesitter
-      (grammar "c")
-      (grammar "cpp")
-      (grammar "objc")
-      (grammar "cmake")
-
-      # --- 语言服务器 ---
-      nvim-lspconfig
-
-      # --- 补全 ---
-      blink-cmp
-      blink-nerdfont-nvim
-
-      # --- 文件查找与文件树 ---
-      telescope-nvim
-      telescope-fzf-native-nvim
-      neo-tree-nvim
-
-      # --- 调试 ---
-      # 刻意不装 nvim-dap-lldb：它的 setup() 只支持 codelldb 的 `--port` 回连架构，
-      # 而本机用 pkgs.lldb 自带的 lldb-dap（stdio 直连 DAP），适配器在 Lua 里手写。
-      nvim-dap
-      nvim-dap-ui
-
-      # --- 界面增强 ---
-      which-key-nvim
-      gitsigns-nvim
-      bufferline-nvim
-      lualine-nvim
-      noice-nvim
-      trouble-nvim
+    # 仅声明 lazy.nvim 框架与 LazyVim 核心两件套。以裸包名声明（不写 config），
+    # 行为配置全部在 dotfile；其余插件交给 lazy.nvim 运行时管理。
+    plugins = with pkgs.vimPlugins; [
+      lazy-nvim
+      LazyVim
     ];
   };
 
-  # Lua 配置整体从 dotfile 镜像到 ~/.config/nvim（软链接，仓库内修改即生效）
+  # Lua 配置整体从 dotfile 镜像到 ~/.config/nvim（逐文件软链接，仓库内修改即生效；
+  # 目录本身可写，lazy.nvim 生成的 lazy-lock.json 会落在这里且不会与 HM 冲突）
   home.file.".config/nvim" = {
     source = dotfile_dir + "/.config/nvim";
     recursive = true;

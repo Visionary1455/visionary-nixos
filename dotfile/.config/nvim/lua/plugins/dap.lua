@@ -9,8 +9,9 @@
 --
 -- 前提：以 Debug 或 RelWithDebInfo 构建，否则二进制里没有调试信息。
 --   cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
-local M = {}
+local cpp_filetypes = { 'cpp', 'c', 'cuda' }
 
+--- 以「当前文件」为目标的启动配置
 local function cpp_config(program)
   return {
     name = '调试当前文件',
@@ -21,72 +22,62 @@ local function cpp_config(program)
     args = {},
     stopOnEntry = false,
     runInTerminal = false,
-    -- lldb-dap 以目标程序的参数为准，-- 传入环境变量便于运行时调试
     env = {},
   }
 end
 
-function M.setup()
-  local dap = require('dap')
-  local dapui = require('dapui')
+return {
+  {
+    'mfussenegger/nvim-dap',
+    dependencies = {
+      'rcarriga/nvim-dap-ui',
+      'nvim-neotest/nvim-nio', -- dap-ui 的异步依赖
+    },
+    -- <localleader> 前缀下统一放置调试键位
+    keys = {
+      { '<localleader>d', function() require('dapui').toggle() end, desc = '调试：打开/关闭 dap-ui' },
+      { '<localleader>b', function() require('dap').toggle_breakpoint() end, desc = '调试：切换断点' },
+      { '<localleader>B', function() require('dap').set_breakpoint(vim.api.nvim_buf_get_name(0), vim.fn.line('.')) end, desc = '调试：在当前行设置断点' },
+      { '<localleader>c', function() require('dap').continue() end, desc = '调试：继续' },
+      { '<localleader>n', function() require('dap').step_over() end, desc = '调试：单步跳过' },
+      { '<localleader>i', function() require('dap').step_into() end, desc = '调试：单步进入' },
+      { '<localleader>o', function() require('dap').step_out() end, desc = '调试：单步跳出' },
+      { '<localleader>x', function() require('dap').terminate() end, desc = '调试：结束调试' },
+      { '<localleader>r', function() require('dap').restart() end, desc = '调试：重启' },
+      { '<localleader>R', function() require('dapui').run({
+          type = 'executable',
+          request = 'launch',
+          name = '调试指定可执行文件',
+          program = '${input}',
+          cwd = '${workspaceFolder}',
+        }) end, desc = '调试：选择要运行的可执行文件' },
+    },
+    config = function()
+      local dap = require('dap')
+      local dapui = require('dapui')
 
-  dap.adapters.lldb = {
-    type = 'executable',
-    command = 'lldb-dap',
-    name = 'lldb',
-  }
+      -- lldb-dap 由 PATH 提供（extraPackages 里的 pkgs.lldb），stdio 直连
+      dap.adapters.lldb = {
+        type = 'executable',
+        command = 'lldb-dap',
+        name = 'lldb',
+      }
 
-  dap.configurations.cpp = cpp_config('${file}')
-  dap.configurations.c = cpp_config('${file}')
-  dap.configurations.cuda = cpp_config('${file}')
+      for _, ft in ipairs(cpp_filetypes) do
+        dap.configurations[ft] = { cpp_config('${file}') }
+      end
 
-  -- 也可以调试工程里已经编译好的可执行文件
-  dap.configurations['launch-exe'] = {
-    name = '调试指定可执行文件',
-    type = 'lldb',
-    request = 'launch',
-    program = '${input}',
-    cwd = '${workspaceFolder}',
-    args = {},
-    stopOnEntry = false,
-    runInTerminal = false,
-  }
-
-  dapui.setup()
-  dap.listeners.after.event_initialized['dapui_config'] = function()
-    dapui.open()
-  end
-  dap.listeners.before.event_terminated['dapui_config'] = function()
-    dapui.close()
-  end
-  dap.listeners.before.event_exited['dapui_config'] = function()
-    dapui.close()
-  end
-
-  local map = require('config.util').map
-  local opts = { silent = true }
-
-  -- <localleader> 前缀下统一放置调试键位
-  map('<localleader>d', dapui.toggle, { desc = '调试：打开/关闭 dap-ui' })
-  map('<localleader>b', dap.toggle_breakpoint, { desc = '调试：切换断点' })
-  map('<localleader>B', function()
-    dap.set_breakpoint(vim.api.nvim_buf_get_name(0), vim.fn.line('.'))
-  end, { desc = '调试：在当前行设置断点' })
-  map('<localleader>c', dap.continue, { desc = '调试：继续' })
-  map('<localleader>n', dap.step_over, { desc = '调试：单步跳过' })
-  map('<localleader>i', dap.step_into, { desc = '调试：单步进入' })
-  map('<localleader>o', dap.step_out, { desc = '调试：单步跳出' })
-  map('<localleader>x', dap.terminate, { desc = '调试：结束调试' })
-  map('<localleader>r', dap.restart, { desc = '调试：重启' })
-  map('<localleader>R', function()
-    dapui.run({
-      type = 'executable',
-      request = 'launch',
-      name = '调试指定可执行文件',
-      program = '${input}',
-      cwd = '${workspaceFolder}',
-    })
-  end, { desc = '调试：选择要运行的可执行文件' })
-end
-
-return M
+      dapui.setup()
+      -- 启动会话时打开 UI，退出时收起
+      dap.listeners.after.event_initialized['dapui_config'] = function()
+        dapui.open()
+      end
+      dap.listeners.before.event_terminated['dapui_config'] = function()
+        dapui.close()
+      end
+      dap.listeners.before.event_exited['dapui_config'] = function()
+        dapui.close()
+      end
+    end,
+  },
+}

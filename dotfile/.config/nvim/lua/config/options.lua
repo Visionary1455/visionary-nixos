@@ -1,4 +1,6 @@
--- 基础编辑器选项
+-- 基础编辑器选项（由 LazyVim 在 init 阶段自动 require）
+--
+-- LazyVim 自身已设定一部分默认值，这里显式声明的是需要强约定或与默认不同的项。
 local opt = vim.opt
 
 -- 界面
@@ -6,11 +8,6 @@ opt.number = true
 opt.relativenumber = true
 opt.signcolumn = 'yes' -- 永远显示 sign 列，避免显示/隐藏时行号跳动
 opt.cursorline = true
-opt.termguicolors = true
-opt.mouse = 'a'
-opt.splitbelow = true
-opt.splitright = true
-opt.winborder = 'rounded'
 opt.scrolloff = 4
 opt.sidescrolloff = 8
 
@@ -29,7 +26,7 @@ opt.shiftwidth = 2
 opt.tabstop = 2
 opt.softtabstop = 2
 
--- 补全：不在弹出菜单时自动选中第一项，回车才会插入
+-- 补全：不在弹出菜单时自动选中第一项，回车才会插入（blink.cmp 同样尊重该约定）
 opt.completeopt = { 'menu', 'menuone', 'noselect' }
 opt.pumheight = 12
 
@@ -50,13 +47,3 @@ opt.hidden = true
 -- 大文件与语法折叠的默认行为
 opt.foldlevel = 99
 opt.foldmethod = 'manual'
-
--- 关闭不必要的启动动画
-opt.shortmess:append('I')
-
--- 光标在 insert 模式下也更平滑地跟随
-opt.lazyredraw = false
-
--- 文件类型图标：本机已装 Nerd Fonts，显式开启 NerdFont 变体，
--- 必须在 nvim-web-devicons 加载前设置（options.lua 是 init.lua 里最先执行的部分）
-vim.g.webdevicons = { default = true, NerdFont = true }
