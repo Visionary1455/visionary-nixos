@@ -47,7 +47,7 @@
     # lazygit 0.61.x 使用 pagers 数组；旧版 git.paging.pager 已不再使用。
     # lazygit 会把 pager 放进与补丁面板等宽的 PTY，delta 能直接读到真实宽度；
     # 不要传 --width={{columnWidth}}：该占位符是半宽，会让补丁只占面板一半。
-    settings.git.pagers = [
+    settings.git.diffRenderers = [
       { pager = "delta --paging=never --side-by-side"; }
     ];
   };
