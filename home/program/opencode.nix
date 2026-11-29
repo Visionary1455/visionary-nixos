@@ -62,6 +62,24 @@ in
         // 默认权限策略为 allow，无需额外 permission 规则。
         "experimental": {
           "todo": true
+        },
+        "model": "volcengine/deepseek-v4-1-flash-261017",
+        "provider": {
+          "volcengine": {
+            "npm": "@ai-sdk/openai",
+            "name": "Volcano Engine（Responses API）",
+            "options": {
+                "baseURL": "https://ark.cn-beijing.volces.com/api/v3",
+                // 密钥不落 nix store：opencode 配置支持 `{file:路径}` 变量替换，
+                // 这里指向 sops-nix 解密后的机密文件（见本文件末尾的 sops.secrets 声明）。
+                "apiKey": "{file:${config.sops.secrets.volcengine-api-key.path}}"
+            },
+            "models": {
+                "deepseek-v4-1-flash-261017": {
+                    "name": "deepseek-v4-1-flash-261017"
+                }
+            }
+          }
         }
       }
     '';
@@ -146,6 +164,9 @@ in
 
   # 声明 sops 机密（加密存储于 sops/secrets.yaml，由 sops-nix 在 activation 时解密）
   sops.secrets.opencode-server-password = { };
+  # Volcano Engine（ARK）API 密钥：opencode 配置里用 `{file:...}` 引用该文件，
+  # 明文不进入 nix store / git。改动密钥需用 sops 重新加密 secrets.yaml 并 rebuild。
+  sops.secrets.volcengine-api-key = { };
 
   # V2 的 serve 口令只认环境变量 OPENCODE_PASSWORD（用户名硬编码为 opencode，
   # 不可配置）。systemd 的 EnvironmentFile 要求 KEY=value 格式，而 sops 机密文件
