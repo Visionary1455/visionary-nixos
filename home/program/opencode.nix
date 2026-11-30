@@ -157,7 +157,15 @@ in
         "theme": {
           "mode": "light"
         },
-        "animations": true
+        "animations": true,
+        // 转录本默认展开，不再需要逐条手动展开：
+        // - thinking: show 显示模型思考过程（默认 hide）。
+        // - verbosity: high（默认 low）打开 exploration/instructions 分组；
+        //   low 会把整段工具活动折叠成一行摘要（见 TUI 的 "Verbosity" 设置）。
+        "session": {
+          "thinking": "show",
+          "verbosity": "high"
+        }
       }
     '';
   };
