@@ -26,13 +26,18 @@ in
     Service = {
       Type = "simple";
       ExecStart = "${pkgs.frp}/bin/frpc -c ${frpcConfig}";
-      Restart = "on-failure";
+      # always：开机时用户级 network-online.target 并不会真的等网络就绪，
+      # 首次连接失败（非零退出）必须靠重启重试；显式 stop 仍会生效。
+      Restart = "always";
       RestartSec = 5;
       NoNewPrivileges = true;
       PrivateTmp = true;
       ProtectSystem = "strict";
       ProtectHome = "read-only";
     };
+    # 开机自启：此前缺这条，frpc.service 只会被 Web 面板手动 restart 拉起，
+    # 机器重启后隧道一直是断的（frpc-web 自己 enabled，但 frpc 没有）。
+    Install.WantedBy = [ "default.target" ];
   };
 
   systemd.user.services.frpc-web = {

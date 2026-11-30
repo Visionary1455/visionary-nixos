@@ -235,6 +235,8 @@ journalctl --user -u frpc-web -f
 
 `frpc-web` 监听 `0.0.0.0:7600`，且 NixOS 防火墙对所有来源开放 TCP 7600；首次使用前，在 `~/.config/frpc-web.env` 中设置 `FRP_ADMIN_PASSWORD=<强密码>` 并将文件权限设为 `600`，然后 rebuild。该面板使用明文 HTTP，避免在不可信网络或公网暴露；面板写入的 frpc 配置保存在 `~/.local/state/frpc-web/frpc.toml`，不由 Nix 管理；UI 通过用户级 systemd 控制 `frpc.service`。Web 密码文件是此模块的本地明文例外，不会进入 Nix store。
 
+`frpc.service` 已 `Install.WantedBy = [ "default.target" ]`，开机随用户 manager（`linger`）自启，并用 `Restart = always` 重试首次连接失败，不再需要登录面板手动重启。若经 frps 的 17600 端口（`frp` 代理 → 内网 `127.0.0.1:7600`）访问面板，面板发起的 restart/stop 会切断隧道本身、浏览器收不到响应；`overlays/frpc-web.nix` 里的 `systemctl` 包装脚本因此把这两个子命令延迟 2 秒交给 `systemd-run --user --on-active=2` 执行，先让 HTTP 响应走完隧道再重启，面板即可正常显示结果。
+
 ## 注意事项
 
 - **无需 `--impure`**：本机凭据由 sops-nix 在 activation 阶段解密注入（`sops.templates` + `sops.placeholder`），ddns-go/opencode 均已改为该方式，纯求值即可部署。纯模式下 flake 只读取 git 已跟踪的文件，新增文件请先 `git add`（或临时用 `path:.`）。

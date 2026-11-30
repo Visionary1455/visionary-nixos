@@ -40,6 +40,18 @@ stdenvNoCC.mkDerivation {
 
     cat > "$out/libexec/frpc-web-tools/systemctl" <<'EOF'
     #!${stdenvNoCC.shell}
+    # restart/stop 会切断 frpc 隧道。若这次请求是经 frps 的 17600 端口转发进来的
+    # （而非内网直连 7600），同步执行会让浏览器永远收不到响应，面板只显示"操作失败"。
+    # 因此把这两个子命令延迟 2 秒交给瞬时定时器，先让 HTTP 响应走完隧道再动 frpc；
+    # is-active 等只读子命令保持同步。
+    for arg in "$@"; do
+      case "$arg" in
+        restart | stop)
+          exec ${systemd}/bin/systemd-run --user --collect --on-active=2 \
+            ${systemd}/bin/systemctl --user "$@"
+          ;;
+      esac
+    done
     exec ${systemd}/bin/systemctl --user "$@"
     EOF
     cat > "$out/libexec/frpc-web-tools/journalctl" <<'EOF'
