@@ -152,6 +152,9 @@
 
       # TUI 插件：当前未启用任何 TUI 插件（原 @andre-barbosa/opencode-commit 提供 /commit
       # 斜杠命令，已移除）。theme/animations 保持与 V2 首次启动自动生成的 cli.json 一致。
+      # 注意：cli.json 只影响终端客户端（TUI）；Web UI 的“思考/工具展开”是浏览器本地
+      # 偏好（localStorage 的 settings.v3，默认 Compact），无法由 Nix 下发。网页里打开
+      # Settings（mod+,）→ Timeline → Timeline detail 选 Everything 即可（每浏览器一次）。
       xdg.configFile."opencode/cli.json" = {
         force = true;
         text = ''
