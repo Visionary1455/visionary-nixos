@@ -55,90 +55,87 @@ nix fmt
 ## 目录结构
 
 ```
-├── flake.nix                    # flake 入口：inputs、outputs
-├── host/
-│   ├── identity.nix             # 主机名/架构/用户名/stateVersion 的唯一来源
-│   ├── nixos-system.nix         # 组装 NixOS 模块并注入 specialArgs
-│   ├── home-manager.nix         # 将 Home Manager 接入 NixOS，注入 extraSpecialArgs
-│   ├── configuration.nix        # 主机级配置：AMD 硬件模块、禁用睡眠、用户组
-│   └── hardware-configuration.nix # 自动生成；AMD 项手工修正，重生成会回退为 Intel
-├── system/                      # NixOS 模块（聚合入口 default.nix）
-│   ├── base/                    # 基础：网络、蓝牙、音频、输入法、游戏、硬件
-│   ├── nixos/                   # bootloader、nix 设置、GC、自动升级、字体
-│   ├── displaymanager/          # SDDM
-│   └── program/                 # niri、shell、LSP、虚拟化、Flatpak 等
-├── home/                        # home-manager 模块（用户配置与导入聚合）
-│   ├── base/                    # mutable 文件扩展、XDG、Qt 主题
-│   ├── program/                 # 各程序配置：bat、dolphin、yazi、opencode 等
-│   └── sops.nix                 # 用户机密的 sops-nix 配置
+├── flake.nix                    # 极简入口：inputs + nixConfig + mkFlake/import-tree
+├── modules/                     # 全部 flake-parts 模块（import-tree 自动收集）
+│   ├── flake/                   # flake 级输出：classes.nix（模块类声明）、checks.nix
+│   ├── host/                    # nixosConfigurations.<hostname>
+│   ├── nixos/                   # NixOS 类模块（default.nix 为启用清单）
+│   │   └── optional/            # 默认不启用的模块（dms/flatpak/gdm/nvidia/usb/virtualization）
+│   └── home/                    # Home Manager 类模块（default.nix 为启用清单）
+├── host/identity.nix            # 主机名/架构/用户名/stateVersion 的唯一来源（纯数据文件）
 ├── dotfile/                     # 用户原始配置；由 Home Manager 的 dotfile_dir 参数引用
 ├── overlays/                    # callPackage 风格包派生（非 nixpkgs overlay）
+├── sops/                        # sops 密文（可安全入库）
 └── AGENTS.md                    # 开发指南与易错点
 ```
 
-### Flake 配置流向
+### Flake 配置流向（Dendritic）
 
-- `flake.nix` 声明 inputs，读取 `host/identity.nix`，并导出 `nixosConfigurations.<hostname>`、系统检查和 formatter。
-- `host/nixos-system.nix` 负责拼装 `configuration.nix`、硬件配置、`system/` 与 Home Manager。
-- `host/home-manager.nix` 把 Home Manager 接入 NixOS，并通过 `extraSpecialArgs` 提供 `inputs`、`identity` 和 `dotfile_dir`。
-- `identity` 同时进入 NixOS 的 `specialArgs`，供系统模块读取主机名、用户名与状态版本；`dotfile_dir` 仅提供给 Home Manager，系统模块不依赖它。
-- 系统模块聚合入口是 `system/default.nix`；Home Manager 聚合入口是 `home/default.nix` 和 `home/program/default.nix`。
+- `flake.nix` 只声明 inputs；`outputs` 一行调用 `flake-parts.lib.mkFlake`，并用 `inputs.import-tree ./modules` 递归加载全部模块——新增文件不需要改 flake.nix。
+- 每个模块文件都是 flake-parts 模块，通过 `flake.modules.nixos.<name>` / `flake.modules.homeManager.<name>` 声明自己属于哪一类；class 选项在 `modules/flake/classes.nix` 中声明。同一个文件也可以同时提供多类模块。
+- `modules/host/visionary-computer.nix` 组装唯一的 `nixosConfigurations.visionary-computer`，引用的模块清单来自 `self.modules.nixos.default`。
+- `modules/nixos/default.nix` 是 NixOS 侧唯一启用清单；`modules/home/default.nix` 是 Home Manager 侧唯一启用清单。
+- `identity` 不再通过 NixOS `specialArgs` 传递：系统模块在文件外层用 `let identity = import ../../host/identity.nix; in` 捕获；Home Manager 侧仍由 `modules/nixos/home-manager.nix` 的 `extraSpecialArgs` 注入 `inputs`/`identity`/`dotfile_dir`。
 
 ## 模块说明
 
 ### system（NixOS 侧）
 
+> 下表文件均位于 `modules/nixos/`；`dms`/`flatpak`/`virtualization` 在 `modules/nixos/optional/`。
+
 | 文件 | 说明 |
 | --- | --- |
 | `default.nix` | 系统模块聚合入口：集中导入启用中的模块 |
-| `nixos/bootloader.nix` | systemd-boot、unstable 内核 `linuxPackages_7_1`、启动条目上限 8 |
-| `nixos/nix.nix` | Nix 设置：实验特性、清华/ISCAS 镜像、GitHub token 引入、GOPROXY、store 自动优化 |
-| `nixos/gc.nix` | 每周自动 GC（保留 14 天）与定期 store 优化 |
-| `nixos/auto-upgrade.nix` | 每周自动升级并更新 flake.lock |
-| `nixos/fonts.nix` | Noto + Nerd Fonts 全家桶 |
-| `base/networking.nix` | NetworkManager、防火墙放行 4096、5900 与 7600（TCP） |
-| `base/open-ssh.nix` | OpenSSH，仅允许 visionary 用户 |
-| `base/opengl.nix` | 图形栈与视频驱动包（Mesa、Intel VAAPI、NVIDIA VAAPI；本机使用 AMD 核显） |
-| `base/audio.nix` | PipeWire + WirePlumber + 蓝牙音频工具 |
-| `base/bluetooth.nix` | 蓝牙（关闭开机自启）、overskride |
-| `base/fcitx5.nix` | fcitx5 输入法 + 中文字体优化 + 区域设置 |
-| `base/gaming.nix` | Steam、Lutris、Gamescope、MangoHud |
-| `base/hardware.nix` | 亮度、外设挂载、NTFS/exFAT、传感器工具 |
-| `displaymanager/sddm.nix` | Qt6 SDDM + Candy 主题 + kwin 合成器 + Bibata 光标 |
-| `program/niri.nix` | niri 本体 + xwayland-satellite（X11 应用兼容） |
-| `program/shell.nix` | fish（默认 shell）+ 插件（fzf、hydro、forgit、grc） |
-| `program/lsp.nix` | 全套语言服务器 |
-| `program/cpp.nix` | C/C++ 工具链：clang/clang++、clangd、clang-format、clang-tidy、cmake、ninja、gnumake、lldb |
-| `program/dms.nix` | DankMaterialShell（默认禁用） |
-| `program/flatpak-module.nix` | Flatpak + 国内镜像（默认禁用） |
-| `program/virtualization.nix` | Docker + libvirt/QEMU 虚拟化（默认禁用） |
-| `program/clash-verge.nix` | Clash Verge Rev（mihomo 内核，TUN 模式 + serviceMode + 自启动） |
+| `bootloader.nix` | systemd-boot、unstable 内核 `linuxPackages_7_1`、启动条目上限 8 |
+| `nix.nix` | Nix 设置：实验特性、清华/ISCAS 镜像、GitHub token 引入、GOPROXY、store 自动优化 |
+| `gc.nix` | 每周自动 GC（保留 14 天）与定期 store 优化 |
+| `auto-upgrade.nix` | 每周自动升级并更新 flake.lock |
+| `fonts.nix` | Noto + Nerd Fonts 全家桶 |
+| `networking.nix` | NetworkManager、防火墙放行 4096、5900 与 7600（TCP） |
+| `open-ssh.nix` | OpenSSH，仅允许 visionary 用户 |
+| `opengl.nix` | 图形栈与视频驱动包（Mesa、Intel VAAPI、NVIDIA VAAPI；本机使用 AMD 核显） |
+| `audio.nix` | PipeWire + WirePlumber + 蓝牙音频工具 |
+| `bluetooth.nix` | 蓝牙（关闭开机自启）、overskride |
+| `fcitx5.nix` | fcitx5 输入法 + 中文字体优化 + 区域设置 |
+| `gaming.nix` | Steam、Lutris、Gamescope、MangoHud |
+| `hardware.nix` | 亮度、外设挂载、NTFS/exFAT、传感器工具 |
+| `sddm.nix` | Qt6 SDDM + Candy 主题 + kwin 合成器 + Bibata 光标 |
+| `niri.nix` | niri 本体 + xwayland-satellite（X11 应用兼容） |
+| `shell.nix` | fish（默认 shell）+ 插件（fzf、hydro、forgit、grc） |
+| `lsp.nix` | 全套语言服务器 |
+| `cpp.nix` | C/C++ 工具链：clang/clang++、clangd、clang-format、clang-tidy、cmake、ninja、gnumake、lldb |
+| `dms.nix` | DankMaterialShell（默认禁用） |
+| `flatpak-module.nix` | Flatpak + 国内镜像（默认禁用） |
+| `virtualization.nix` | Docker + libvirt/QEMU 虚拟化（默认禁用） |
+| `clash-verge.nix` | Clash Verge Rev（mihomo 内核，TUN 模式 + serviceMode + 自启动） |
 
 ### home（home-manager 侧）
+
+> 下表文件均位于 `modules/home/`。
 
 | 文件 | 说明 |
 | --- | --- |
 | `default.nix` | 用户级配置入口：设置用户信息并导入基础模块与程序集合 |
-| `base/mutable.nix` | 自定义 `mutable` 选项：可写文件复制而非软链接 |
-| `base/xdg.nix` | XDG 基目录与用户目录、Portal、mime 应用 |
-| `base/qt.nix` | Qt5/Qt6 主题（qt5ct/qt6ct/Kvantum）、Colloid 图标、Nerd Fonts |
+| `mutable.nix` | 自定义 `mutable` 选项：可写文件复制而非软链接 |
+| `xdg.nix` | XDG 基目录与用户目录、Portal、mime 应用 |
+| `qt.nix` | Qt5/Qt6 主题（qt5ct/qt6ct/Kvantum）、Colloid 图标、Nerd Fonts |
 | `sops.nix` | Home Manager 侧 sops-nix 设置与密钥文件位置 |
-| `program/git.nix` | Git 全局配置 |
-| `program/bat.nix` | bat（带语法高亮的 cat） |
-| `program/shell.nix` | starship 提示符、fish 配置（`rebuild` 命令） |
-| `program/terminals.nix` | kitty 终端（含 wallbash 主题） |
-| `program/dolphin.nix` | Dolphin + ark 压缩集成 + KDE 主题，目录默认打开器 |
-| `program/yazi.nix` | yazi 终端文件管理器 + 预览依赖（PDF/视频/图片/压缩包） |
-| `program/fastfetch.nix` | 系统信息展示（含 logo） |
-| `program/chrome.nix` | chrome+ userChrome/user.js + 扩展 |
-| `program/niri.nix` | niri 的 config.kdl（内联管理） |
-| `program/neovim.nix` | Neovim + 插件（pkgs.vimPlugins，23 项 = 19 个插件 + 4 个 treesitter 语法）+ Lua 配置镜像到 `~/.config/nvim` |
-| `program/noctalia.nix` | Noctalia shell 全量配置 |
-| `program/ddns-go.nix` | ddns-go 用户级服务 + 配置（凭据经 sops-nix 模板注入） |
-| `program/opencode.nix` | opencode 配置（server/TUI 插件、AGENTS.md） |
-| `program/nix-skills.nix` | 引入 `nix-skills` Home Manager 模块，把 Nix/NixOS 技能集安装到 `~/.config/opencode/skills` |
-| `program/wayvnc.nix` | wayvnc VNC 用户服务与 sops 配置（绑定 niri 图形会话） |
-| `program/frpc.nix` | frp 用户级客户端与 Web 管理面板 |
+| `git.nix` | Git 全局配置 |
+| `bat.nix` | bat（带语法高亮的 cat） |
+| `shell.nix` | starship 提示符、fish 配置（`rebuild` 命令） |
+| `terminals.nix` | kitty 终端（含 wallbash 主题） |
+| `dolphin.nix` | Dolphin + ark 压缩集成 + KDE 主题，目录默认打开器 |
+| `yazi.nix` | yazi 终端文件管理器 + 预览依赖（PDF/视频/图片/压缩包） |
+| `fastfetch.nix` | 系统信息展示（含 logo） |
+| `chrome.nix` | chrome+ userChrome/user.js + 扩展 |
+| `niri.nix` | niri 的 config.kdl（内联管理） |
+| `neovim.nix` | Neovim + 插件（pkgs.vimPlugins，23 项 = 19 个插件 + 4 个 treesitter 语法）+ Lua 配置镜像到 `~/.config/nvim` |
+| `noctalia.nix` | Noctalia shell 全量配置 |
+| `ddns-go.nix` | ddns-go 用户级服务 + 配置（凭据经 sops-nix 模板注入） |
+| `opencode.nix` | opencode 配置（server/TUI 插件、AGENTS.md） |
+| `nix-skills.nix` | 引入 `nix-skills` Home Manager 模块，把 Nix/NixOS 技能集安装到 `~/.config/opencode/skills` |
+| `wayvnc.nix` | wayvnc VNC 用户服务与 sops 配置（绑定 niri 图形会话） |
+| `frpc.nix` | frp 用户级客户端与 Web 管理面板 |
 
 ### overlays（包派生）
 
@@ -195,17 +192,26 @@ nvim src/main.cpp
 
 ## 新增或修改模块
 
-1. 在 `system/` 或 `home/` 下新建 `.nix` 文件
-2. 在对应的聚合入口注册：
-   - 系统模块 → `system/default.nix` 的 `imports`
-   - 用户模块 → `home/program/default.nix` 的 `imports`
-3. 禁用模块一律**注释掉** import 行，不要删除文件
-4. 需要引用 `dotfile/` 下的文件时，在 Home Manager 模块中使用 `dotfile_dir`（由 `host/nixos-system.nix` 的 `home-manager.extraSpecialArgs` 注入）：
+1. 在 `modules/nixos/` 或 `modules/home/` 新建 `.nix` 文件，并包装成 flake-parts 模块：
+   ```nix
+   { ... }:
+   {
+     flake.modules.nixos.<name> = { ... }: { /* 原模块内容 */ };
+     # 或 flake.modules.homeManager.<name> = ...
+   }
+   ```
+2. 启用模块：把 `<name>` 加进对应启用清单
+   - 系统模块 → `modules/nixos/default.nix` 的 `imports`
+   - 用户模块 → `modules/home/default.nix` 的 `imports`
+3. 禁用模块：从启用清单里删掉该名字即可，文件保留（`modules/nixos/optional/` 下的模块就是这样默认关闭的）。
+4. 需要 flake input 或 identity 时，在模块文件**外层**捕获（`{ inputs, ... }:`，或 `let identity = import ../../host/identity.nix; in`），不要再新增 `specialArgs`。
+5. 需要引用 `dotfile/` 下的文件时，在 Home Manager 模块中使用 `dotfile_dir`（由 `modules/nixos/home-manager.nix` 注入）：
    ```nix
    home.file.".config/xxx/yyy" = {
      source = dotfile_dir + /.config/xxx/yyy;
    };
    ```
+6. 新增文件后先 `git add`：Git flake 源不包含未跟踪文件，否则 `nix flake check` 看不到新模块。
 
 ## 常用命令
 
@@ -240,19 +246,19 @@ journalctl --user -u frpc-web -f
 ## 注意事项
 
 - **无需 `--impure`**：本机凭据由 sops-nix 在 activation 阶段解密注入（`sops.templates` + `sops.placeholder`），ddns-go/opencode 均已改为该方式，纯求值即可部署。纯模式下 flake 只读取 git 已跟踪的文件，新增文件请先 `git add`（或临时用 `path:.`）。
-- **国内镜像（flake `nixConfig`）**：`flake.nix` 顶层的 `nixConfig.extra-substituters` 让系统 nix.conf 生效前也走清华/ISCAS 镜像。该设置不在 Nix 白名单内，需 `accept-flake-config` 才自动生效：`system/nixos/nix.nix` 已设 `accept-flake-config = true`，但**首次** rebuild 时它尚未写入 `/etc/nix/nix.conf`，故首次请加 `--accept-flake-config`（或对交互提示回答 `y`）。
+- **国内镜像（flake `nixConfig`）**：`flake.nix` 顶层的 `nixConfig.extra-substituters` 让系统 nix.conf 生效前也走清华/ISCAS 镜像。该设置不在 Nix 白名单内，需 `accept-flake-config` 才自动生效：`modules/nixos/nix.nix` 已设 `accept-flake-config = true`，但**首次** rebuild 时它尚未写入 `/etc/nix/nix.conf`，故首次请加 `--accept-flake-config`（或对交互提示回答 `y`）。
 - **凭据保密**：所有密钥加密存于 `sops/secrets.yaml`（可安全入库），age 私钥在 `~/.config/sops/age/keys.txt`（严禁入库）。修改凭据后 `sops -e -i sops/secrets.yaml` 再 rebuild。
 - **unstable 引用**：内核来自 `nixpkgs-unstable`，引用统一用 `inputs.nixpkgs-unstable.legacyPackages.<system>`。opencode 2（V2 CLI，命令名 `opencode2`）来自 flake input `llm-agents`（`github:numtide/llm-agents.nix`），不加 `nixpkgs.follows`（见 AGENTS.md）。
 - **`mutable` 文件**：`mutable = true` 的文件被复制而非软链接，且**必须同时 `force = true`**；从配置移除后目标文件不会自动删除。
 - **linger**：用户级服务（ddns-go、opencode2-serve）开机自启依赖 `users.users.visionary.linger = true`。
-- **vscodeCdnUrl**：VSCode 升级后 CDN URL 的 commit/build 号会变，需在 `system/default.nix` 中同步更新。
+- **vscodeCdnUrl**：VSCode 升级后 CDN URL 的 commit/build 号会变，需在 `modules/nixos/default.nix` 中同步更新。
 - **XWayland**：niri 25.08+ 无内嵌 XWayland，由 `xwayland-satellite` 提供，X11 应用依赖。
-- **硬件配置**：`host/hardware-configuration.nix` 由 `nixos-generate-config` 自动生成；当前手工将 `kvm-intel`/Intel 微码改为 AMD。重新生成会覆盖回 Intel 项，之后需再次改为 `kvm-amd`/AMD 微码。
+- **硬件配置**：`modules/nixos/hardware-configuration.nix` 由 `nixos-generate-config` 自动生成；当前手工将 `kvm-intel`/Intel 微码改为 AMD。重新生成会覆盖回 Intel 项，之后需再次改为 `kvm-amd`/AMD 微码。
 - **Neovim 配置归属**：`~/.config/nvim` 整个目录由 `dotfile/.config/nvim` 软链接而来，home-manager 不会往里写文件（模块里开了 `sideloadInitLua`）。**不要给插件加 `config = ...`**，否则 home-manager 会重新启用 `init.lua` 写入并与目录软链接冲突。
 - **Neovim 插件来源**：全部取自 `pkgs.vimPlugins`，属性名带 `-nvim` 后缀（`conform-nvim`、`which-key-nvim`、`gitsigns-nvim`…）。**没有用 lazy.nvim**：`nix-community/neovim-flake` 已 404、`folke/lazy.nvim` 与 `LazyVim` 的 flake.nix 均已移除。
 - **clangd 依赖编译数据库**：没有 `compile_commands.json` 时 clangd 退回启发式模式，头文件解析与重构会失效。CMake 工程用 `cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON` 构建。查找逻辑在 `lua/plugins/lsp.lua` 的 `find_compile_commands`：每一级目录既看自身，也看 `build/`、`out/` 等常见构建子目录（CMake 默认写在 `build/` 子目录里，只向上找是找不到的）。重新生成数据库后用 `:ClangdSetDb` 刷新。
 - **treesitter 语法**：由 `vimPlugins.nvim-treesitter-parsers.<lang>` 提供（共 329 个），已装 `c`/`cpp`/`objc`/`cmake`。语法是 Nix 侧编译的 `.so`，nvim 不会联网下载，也**不要**调用 `vim.treesitter.language.add` 去装其它语言。**注意查询（queries）不随语法包提供**：nixpkgs 对官方语言刻意跳过 `queries/`，而查询实际在 nvim-treesitter 插件的 `runtime/queries/` 里（插件目录下的 `runtime/` 不在 rtp 上），所以 `neovim.nix` 用 `overrideAttrs` 补了 `ln -sfn runtime/queries $out/queries`。少了这一步的症状是"不报错的纯文本"：高亮器已启动但匹配不到任何节点。
-- **图标（nvim-web-devicons）**：文件树、状态栏、LSP 符号与补全菜单的图标由 `nvim-web-devicons` 提供，在 `lua/config/options.lua` 中以 `vim.g.webdevicons = { default = true, NerdFont = true }` 显式开启 Nerd Font 变体。该设置**必须在插件加载前执行**（`options.lua` 是 `init.lua` 里最先执行的部分），否则图标会退回非 Nerd 字形。对应字形由 `nixos/fonts.nix` 安装，终端与 GUI 应用需选用 Nerd Font 字体才能显示，否则图标位置显示为空白方块。
+- **图标（nvim-web-devicons）**：文件树、状态栏、LSP 符号与补全菜单的图标由 `nvim-web-devicons` 提供，在 `lua/config/options.lua` 中以 `vim.g.webdevicons = { default = true, NerdFont = true }` 显式开启 Nerd Font 变体。该设置**必须在插件加载前执行**（`options.lua` 是 `init.lua` 里最先执行的部分），否则图标会退回非 Nerd 字形。对应字形由 `modules/nixos/fonts.nix` 安装，终端与 GUI 应用需选用 Nerd Font 字体才能显示，否则图标位置显示为空白方块。
 
 ## 输入源
 
@@ -261,6 +267,8 @@ journalctl --user -u frpc-web -f
 | nixpkgs | `github:nixos/nixpkgs` | `nixos-26.05` |
 | nixpkgs-unstable | `github:NixOS/nixpkgs` | `nixos-unstable` |
 | llm-agents | `github:numtide/llm-agents.nix` | — |
+| flake-parts | `github:hercules-ci/flake-parts` | — |
+| import-tree | `github:vic/import-tree` | — |
 | home-manager | `github:nix-community/home-manager` | `release-26.05` |
 | nix-skills | `github:olafkfreund/nix-skills` | — |
 | nixos-hardware | `github:NixOS/nixos-hardware` | `master` |

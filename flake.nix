@@ -5,7 +5,7 @@
   # extra- 前缀是「追加」而非覆盖：默认的 cache.nixos.org 仍保留，镜像内容由
   # 默认信任的 cache.nixos.org-1 签名，因此无需额外公钥即可使用。
   # 注意：这类设置不在 Nix 的白名单内，需要 `accept-flake-config` 才会自动生效，
-  # 否则交互式会提示、非交互式会忽略（见 system/nixos/nix.nix）。
+  # 否则交互式会提示、非交互式会忽略（见 modules/nixos/nix.nix）。
   nixConfig = {
     extra-substituters = [
       "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
@@ -24,6 +24,12 @@
       url = "github:nix-community/home-manager/release-26.05";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # === Dendritic 模式基础设施 ===
+    # flake-parts：让每个 .nix 文件都成为可组合的 flake 模块。
+    # import-tree：递归收集 modules/ 下所有文件，无需手写 imports 清单。
+    flake-parts.url = "github:hercules-ci/flake-parts";
+    import-tree.url = "github:vic/import-tree";
 
     # === 硬件与桌面环境 ===
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
@@ -63,24 +69,7 @@
     llm-agents.url = "github:numtide/llm-agents.nix";
   };
 
-  outputs =
-    inputs@{ nixpkgs, ... }:
-    let
-      # 主机/用户身份的唯一来源；flake 输出与各模块都从它取值。
-      identity = import ./host/identity.nix;
-      inherit (identity) hostname system;
-
-      nixosConfig = import ./host/nixos-system.nix {
-        inherit inputs nixpkgs identity;
-      };
-    in
-    {
-      nixosConfigurations.${hostname} = nixosConfig;
-
-      # nix flake check 会求值（并可构建）该检查，等价于构建完整系统闭包，
-      # 因此本地快速校验请用 `nix flake check --no-build`。
-      checks.${system}.default = nixosConfig.config.system.build.toplevel;
-
-      formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt;
-    };
+  # 全部配置都在 modules/ 里：import-tree 递归把每个 .nix 文件当作 flake-parts
+  # 模块导入，新增文件即自动生效，无需修改本文件。
+  outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
 }
