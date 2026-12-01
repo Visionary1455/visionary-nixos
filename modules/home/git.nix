@@ -47,13 +47,14 @@
       # TUI Git 客户端（终端内查看提交、分支、暂存与 diff）
       programs.lazygit = {
         enable = true;
-        # 本机锁定的 lazygit 0.61.1 配置键是 `git.pagers`（旧版是 `git.paging.pager`）。
-        # 注意：`git.diffRenderers` 是更新版本才有的键，0.61.1 不认识且不会报错，
-        # 会让 pager 静默失效、delta 不再接管 diff —— 升级 lazygit 后再按新 schema 改。
-        # lazygit 会把 pager 放进与补丁面板等宽的 PTY，delta 能直接读到真实宽度；
-        # 不要传 --width={{columnWidth}}：该占位符是半宽，会让补丁只占面板一半。
-        settings.git.pagers = [
-          { pager = "delta --paging=never --side-by-side"; }
+        # 26.11 的 lazygit 0.66.3 使用 `git.diffRenderers`（更早的 0.61 用
+        # `git.pagers`/`pager`，lazygit 会自动迁移旧键）。由于 HM 生成的是只读
+        # store 软链，lazygit 的自动迁移无法写回，会报 "read-only file system"，
+        # 所以这里直接写成新 schema：stdinFilter + command。
+        # lazygit 会把 renderer 放进与补丁面板等宽的 PTY，delta 能读到真实宽度；
+        # 不要传 --width/{{columnWidth}}：该占位符是半宽，会让补丁只占面板一半。
+        settings.git.diffRenderers = [
+          { command = "delta --paging=never --side-by-side"; }
         ];
       };
     };
