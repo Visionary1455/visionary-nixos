@@ -69,6 +69,11 @@ in
         cliphist
         feh
 
+        # 多媒体
+        # VLC 3.x 是 Qt5/X11 应用，在 niri 下经 xwayland-satellite 运行；
+        # AMD 核显的 VA-API 硬解由 modules/nixos/opengl.nix 的 hardware.graphics 提供。
+        vlc
+
         # 输入法相关网络工具
         networkmanager
 
