@@ -6,4 +6,8 @@
   system = "x86_64-linux";
   username = "visionary";
   stateVersion = "26.05";
+
+  # 仓库在本机上的可写路径。system.autoUpgrade 以 root 运行，必须指向可写仓库
+  # 才能把 flake.lock 的更新落盘（store 里的自引用是只读的）。
+  repoPath = "/home/visionary/Documents/visionary-nixos";
 }

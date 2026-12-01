@@ -58,10 +58,10 @@
         # Base XDG directories
         XDG_CACHE_HOME = config.xdg.cacheHome;
         XDG_CONFIG_HOME = config.xdg.configHome;
-        XDG_CONFIG_DIR = config.xdg.configHome;
         XDG_DATA_HOME = config.xdg.dataHome;
         XDG_STATE_HOME = config.xdg.stateHome;
-        XDG_RUNTIME_DIR = "/run/user/$(id -u)";
+        # XDG_RUNTIME_DIR 由 systemd-logind 在登录时设置（/run/user/<uid>），
+        # 不要在 home.sessionVariables 里写死（也不会展开 $(id -u)）。
 
         # User directories
         XDG_DESKTOP_DIR = config.xdg.userDirs.desktop;

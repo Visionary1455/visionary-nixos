@@ -38,10 +38,11 @@
           "impure-env" = "GOPROXY=https://goproxy.cn,direct";
         };
       };
-      nix.extraOptions = ''
-        !include /etc/nix/github-access-tokens
-      '';
 
+      # GitHub token：原先通过 /etc/nix/github-access-tokens 引入，但该文件
+      # 本机并不存在，include 一直空转，已移除。需要提升 GitHub 速率限制时，
+      # 用 sops 生成该文件，再恢复：
+      #   nix.extraOptions = "!include /etc/nix/github-access-tokens";
       environment.variables = {
         NIXPKGS_ALLOW_UNFREE = "1";
         GOPROXY = "https://goproxy.cn,direct";

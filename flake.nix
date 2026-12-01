@@ -32,7 +32,11 @@
     import-tree.url = "github:vic/import-tree";
 
     # === 硬件与桌面环境 ===
-    nixos-hardware.url = "github:NixOS/nixos-hardware/master";
+    nixos-hardware = {
+      url = "github:NixOS/nixos-hardware/master";
+      # 消掉 nixos-hardware 自带的 nixpkgs 锁（其模块不使用该 input）。
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     quickshell = {
       url = "git+https://git.outfoxxed.me/quickshell/quickshell";
       inputs.nixpkgs.follows = "nixpkgs";

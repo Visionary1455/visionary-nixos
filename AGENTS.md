@@ -8,7 +8,7 @@
   ```bash
   sudo nixos-rebuild switch --flake .
   ```
-- 格式化：`nix fmt`（formatter 是 `nixfmt`，不是 nixfmt-rfc-style）。
+- 格式化：`nix fmt`（formatter 是 `nixfmt-tree`，递归处理仓库内 `.nix`，内部调用 `nixfmt`）。
 - 纯语法检查：`nix flake check --no-build` 会求值整个系统配置，较慢但不需要 root。
 
 ## 目录结构（Dendritic / flake-parts）
@@ -24,7 +24,7 @@
   - `modules/flake/` — flake 级输出：`classes.nix` 声明 `flake.modules`/`flake.lib` 选项，`checks.nix` 提供 `checks`/`formatter`，`packages.nix` 提供 `overlays`/`packages`。
   - `modules/devshells/` — 开发环境（`flake.devShells`），`cpp.nix` 提供默认 C/C++ shell，在仓库根目录 `nix develop` 进入；C/C++ 工具链不装系统级。
   - `modules/host/visionary-computer.nix` — 唯一的 `nixosConfigurations.<hostname>`，只引用 `self.modules.nixos.default`。
-- `host/identity.nix` — 主机名/架构/用户名/`stateVersion` 的唯一来源。它是**纯数据文件**（不是 flake-parts 模块），所以留在 `modules/` 之外，避免被 import-tree 当成模块加载；各模块用相对路径 `import ../../host/identity.nix` 读取。
+- `host/identity.nix` — 主机名/架构/用户名/`stateVersion`/仓库可写路径 `repoPath` 的唯一来源。它是**纯数据文件**（不是 flake-parts 模块），所以留在 `modules/` 之外，避免被 import-tree 当成模块加载；各模块用相对路径 `import ../../host/identity.nix` 读取。`repoPath` 供 `system.autoUpgrade` 指向可写仓库（store 路径只读，输入更新无法落盘）。
 - `dotfile/` — 镜像用户主目录的原始文件。仅 Home Manager 模块通过 `home-manager.extraSpecialArgs.dotfile_dir` 引用（定义在 `modules/nixos/home-manager.nix`），例：`source = dotfile_dir + /.config/kitty/kitty.conf`。`dotfile_dir` 必须是 **path**（`../../dotfile`）：各模块用 `path + /.config/...` 拼接，字符串在 pure eval 下不行。
 - `ripgrep` 已由 `modules/nixos/shell.nix` 安装，fish 交互式 shell 在 `dotfile/.config/fish/config.fish` 里已有 `alias grep='rg'`；不要替换系统 `grep` 二进制（大量脚本依赖 GNU grep 语义）。`lazygit` 由 `modules/home/git.nix` 的 `programs.lazygit.enable` 提供。
 - `packages/` — 自定义包定义目录：每个 `.nix` 是一个 `callPackage` 风格的包表达式，`packages/default.nix` 登记属性名。`modules/flake/packages.nix` 把它们派生成 `flake.overlays.default`（在 `modules/nixos/default.nix` 里通过 `nixpkgs.overlays` 只挂一次）和 `flake.packages.<system>.<name>`（可 `nix build .#sddm-candy`）。消费方（含 Home Manager，`useGlobalPkgs` 共用同一份 pkgs）直接写 `pkgs.<name>`，**不要**再写相对路径的 `pkgs.callPackage ../../packages/xxx.nix {}`。

@@ -10,5 +10,7 @@ in
   flake.checks.${identity.system}.default =
     self.nixosConfigurations.${identity.hostname}.config.system.build.toplevel;
 
-  flake.formatter.${identity.system} = inputs.nixpkgs.legacyPackages.${identity.system}.nixfmt;
+  # nixfmt-tree 包装 nixfmt 并递归处理目录，避免 `nix fmt .` 的
+  # "Passing directories is deprecated" 警告。
+  flake.formatter.${identity.system} = inputs.nixpkgs.legacyPackages.${identity.system}.nixfmt-tree;
 }

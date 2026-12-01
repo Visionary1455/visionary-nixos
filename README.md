@@ -36,13 +36,13 @@ nix flake check --no-build
 > 纯模式只读取 git 已跟踪的文件。新增文件若尚未 `git add`，`nix flake check` 会报 "path does not exist"，
 > 此时可临时改用 `nix flake check path:. --no-build` 或先 `git add`。
 
-格式化（formatter 为 `nixfmt`）：
+格式化（formatter 为 `nixfmt-tree`）：
 
 ```bash
 nix fmt
 ```
 
-> 注意：`nix fmt` 在当前 Nix 版本（≥2.24）下不会自动发现文件，需要显式传文件列表，例如 `nix fmt $(git ls-files '*.nix')`。
+> `nixfmt-tree` 会递归遍历仓库并格式化所有 `.nix` 文件，不再需要手动传文件列表。
 
 ## 远程桌面
 
@@ -63,7 +63,7 @@ nix fmt
 │   │   └── optional/            # 默认不启用的 6 个模块（用 mkNixosModules 的函数参数开启）
 │   ├── home/                    # Home Manager 类模块（default.nix 为启用清单）
 │   └── devshells/               # 开发环境（flake.devShells，`nix develop` 进入）
-├── host/identity.nix            # 主机名/架构/用户名/stateVersion 的唯一来源（纯数据文件）
+├── host/identity.nix            # 主机名/架构/用户名/stateVersion/repoPath 的唯一来源（纯数据文件）
 ├── dotfile/                     # 用户原始配置；由 Home Manager 的 dotfile_dir 参数引用
 ├── packages/                    # 自定义包定义（callPackage 风格，default.nix 为注册表）
 ├── sops/                        # sops 密文（可安全入库）
@@ -91,7 +91,7 @@ nix fmt
 | `bootloader.nix` | systemd-boot、unstable 内核 `linuxPackages_7_1`、启动条目上限 8 |
 | `nix.nix` | Nix 设置：实验特性、清华/ISCAS 镜像、GitHub token 引入、GOPROXY、store 自动优化 |
 | `gc.nix` | 每周自动 GC（保留 14 天）与定期 store 优化 |
-| `auto-upgrade.nix` | 每周自动升级并更新 flake.lock |
+| `auto-upgrade.nix` | 每周自动升级：以 `identity.repoPath` 为 flake（可写仓库）更新 nixpkgs，只更新 `flake.lock`、不自动提交 |
 | `fonts.nix` | Noto + Nerd Fonts 全家桶 |
 | `networking.nix` | NetworkManager、防火墙放行 4096、5900 与 7600（TCP） |
 | `open-ssh.nix` | OpenSSH，仅允许 visionary 用户 |
