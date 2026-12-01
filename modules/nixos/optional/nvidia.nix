@@ -4,6 +4,17 @@
     { config, lib, ... }:
 
     {
+      # 本模块面向 NVIDIA + Intel Optimus 笔记本；本机是 AMD 核显台式机，
+      # 默认不要启用。启用前必须按硬件改 Bus ID，否则下面的断言会拦下。
+      assertions = [
+        {
+          assertion =
+            config.hardware.nvidia.prime.nvidiaBusId != "PCI:0:0:0"
+            && config.hardware.nvidia.prime.intelBusId != "PCI:0:0:0";
+          message = "optional/nvidia.nix：prime.nvidiaBusId / prime.intelBusId 仍是占位值 PCI:0:0:0，请按硬件填写后再启用。";
+        }
+      ];
+
       # Load nvidia driver for Xorg and Wayland
       services.xserver.videoDrivers = [ "nvidia" ];
 

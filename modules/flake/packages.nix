@@ -5,7 +5,12 @@
 { inputs, ... }:
 let
   identity = import ../../host/identity.nix;
-  pkgs = inputs.nixpkgs.legacyPackages.${identity.system};
+  # 与系统 pkgs 保持一致（configuration.nix 里 allowUnfree = true）：
+  # 否则将来加入 unfree 包时 `nix build .#x` 会失败而系统能构建。
+  pkgs = import inputs.nixpkgs {
+    inherit (identity) system;
+    config.allowUnfree = true;
+  };
 in
 {
   flake.overlays.default = final: _prev: import ../../packages { callPackage = final.callPackage; };

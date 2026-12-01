@@ -130,7 +130,7 @@ nix fmt
 | `fastfetch.nix` | 系统信息展示（含 logo） |
 | `chrome.nix` | chrome+ userChrome/user.js + 扩展 |
 | `niri.nix` | niri 的 config.kdl（内联管理） |
-| `neovim.nix` | Neovim + 插件（pkgs.vimPlugins，23 项 = 19 个插件 + 4 个 treesitter 语法）+ Lua 配置镜像到 `~/.config/nvim` |
+| `neovim.nix` | Neovim + LazyVim：nix 锁 `lazy.nvim`/`LazyVim` 核心，其余插件由 lazy 首次启动克隆；Lua 配置镜像到 `~/.config/nvim` |
 | `noctalia.nix` | Noctalia shell 全量配置 |
 | `ddns-go.nix` | ddns-go 用户级服务 + 配置（凭据经 sops-nix 模板注入） |
 | `opencode.nix` | opencode 配置（server/TUI 插件、AGENTS.md） |
@@ -162,48 +162,46 @@ nix fmt
 
 ## Neovim C++ 开发环境
 
-`nvim` 即为编辑器，`defaultEditor = true` 已让它成为 git 等外部工具的默认 `$EDITOR`。
-Lua 配置在 `dotfile/.config/nvim/`，改完执行 `home-manager` 部署即生效（软链接，无需复制）。
-工程里的 clang/cmake/lldb 由 `nix develop` 提供（见 `modules/devshells/cpp.nix`）；nvim 自己用的 clangd/clang-format/lldb-dap 来自 `modules/home/neovim.nix` 的 `extraPackages`，不受 devShell 影响。
+`nvim` 由 Home Manager 的 `programs.neovim` 提供，`defaultEditor = true` 让它成为 git 等外部工具的默认 `$EDITOR`。配置是 **LazyVim 发行版**，放在 `dotfile/.config/nvim/`，经软链接进入 `~/.config/nvim`，改完执行 `home-manager` 部署即生效。
+
+- nix 只锁 `lazy.nvim` + `LazyVim` 两个核心（store 路径由 `modules/home/neovim.nix` 注入 `vim.g.nix_lazy_nvim` / `vim.g.nix_lazyvim`），框架本身可离线启动；
+- LazyVim 默认插件族与 `lua/plugins/` 里的用户插件由 lazy.nvim 首次启动时从 GitHub 克隆到 `~/.local/share/nvim/lazy`，版本写入运行时生成的 `~/.config/nvim/lazy-lock.json`（建议提交以复现插件集合）；
+- 配置布局：`lua/config/{lazy,options,keymaps,autocmds,clangd}.lua` + `lua/plugins/{clangd,dap,mason,treesitter}.lua`。
+
+工程里的 clang/cmake/lldb 由 `nix develop` 提供（`modules/devshells/cpp.nix`）；nvim 自己用的 clangd/clang-format/lldb-dap 来自 `modules/home/neovim.nix` 的 `extraPackages`，不受 devShell 影响。Mason 的自动安装列表已清空（`lua/plugins/mason.lua`），外部工具一律由 nix 提供。
 
 ### 开始一个 CMake 工程
 
 ```bash
 mkdir -p ~/code/demo/src && cd ~/code/demo
 cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+nix develop        # 需要 clang/cmake/lldb 时先进入 devShell
 nvim src/main.cpp
-:ClangdSetDb   " 重新探测并重启 clangd（一般无需手动执行）
+:ClangdSetDb       # 重新探测并重启 clangd（一般无需手动执行）
 ```
 
-编译数据库生成后，clangd 才能正确解析宏、`include` 路径与 C++ 标准；
-未生成时配置里的 `fallbackFlags = '-std=c++20'` 会兜底，但补全与重构质量明显下降。
-查找时每一级目录既看自身，也看 `build/`、`out/` 等常见构建子目录，
-因此 CMake 的 `build/compile_commands.json` 无需额外配置即可找到；
-打开 C/C++ 文件时会按该文件重新定位，跨工程切换会自动刷新，
-只有重新生成了编译数据库才需要手动执行 `:ClangdSetDb`。
+编译数据库生成后，clangd 才能正确解析宏、`include` 路径与 C++ 标准；没有时退回启发式模式，补全与重构质量明显下降。查找时每一级目录既看自身，也看 `build/`、`out/` 等常见构建子目录，因此 CMake 的 `build/compile_commands.json` 无需额外配置即可找到。打开 C/C++ 文件时按该文件重新定位，跨工程切换会自动刷新。
 
-### 主要键位（`<leader>` 与 `<localleader>` 均为空格）
+### 常用键位（`<leader>` 与 `<localleader>` 均为空格）
+
+LazyVim 已提供大部分常用键位，下表只列本机常用的默认项与 `lua/config/keymaps.lua` 的覆盖项；完整列表见 `:Lazy keys`。
 
 | 键位 | 功能 |
 | --- | --- |
-| `<leader>ff` / `<leader>fg` / `<leader>fG` | 文件查找 / 工程内实时搜索 / 搜索光标下单词 |
-| `<leader>fs` / `<leader>fsx` / `<leader>fsw` | 当前文件文本 / 当前文件符号 / 工程内符号 |
-| `<leader>fb` / `<leader>fh` / `<leader>fk` / `<leader>fd` | 缓冲区 / 帮助 / 键位映射 / 诊断 |
-| `<leader>e` / `<leader>ef` | 文件树切换 / 在文件树中定位当前文件 |
-| `<leader>xx` 系列 | trouble 诊断列表（当前文件 / quickfix / telescope） |
-| `<C-h/j/k/l>`、`<leader>w`、`<leader>v/s/o/q`、`<leader>=` | 窗口跳转与分屏（`<leader>w` 为 `<C-w>` 前缀） |
-| `<leader>bd` | 关闭当前缓冲区 |
-| `<leader>tn/tc/tp/tnx/tm` | 新建 / 关闭 / 上一个 / 下一个 / 移动标签页 |
-| `]c` / `[c` | 在 Git 改动块之间跳转 |
-| `<localleader>d` | 打开 dap-ui 调试面板 |
-| `<localleader>b` / `B` / `c` / `n` / `i` / `o` | 断点 / 条件断点 / 继续 / 单步跳过 / 单步进入 / 单步跳出 |
-| `<localleader>x` / `r` / `R` | 结束调试 / 重启 / 选择可执行文件调试 |
-| `gd` / `gr` / `gi` / `K` | LSP 跳转定义 / 引用 / 实现 / 悬浮文档 |
-| `<C-]>` / `<leader>rn` / `<leader>ca` / `<leader>ld` | LSP 跳转声明 / 重命名 / 快速修复 / 行内诊断详情 |
+| `<leader>ff` / `<leader>sg` | 查找文件 / 工程内搜索（snacks.picker） |
+| `<leader>e` / `<leader>bd` | 文件树 / 关闭当前缓冲区 |
+| `<leader>uf` | 切换保存前自动格式化 |
+| `<leader>tn/tc/tp/tnx/tm` | 标签页：新建 / 关闭 / 上一个 / 下一个 / 移动 |
+| `<C-h/j/k/l>`、`<leader>wo/wv/ws/wq/w=` | 窗口跳转与分屏（`<leader>w` 为 `<C-w>` 前缀） |
+| `<leader>y` / `<leader>p` | 复制到系统剪贴板 / 从系统剪贴板粘贴 |
+| `\` | 清除搜索高亮 |
+| `gd` / `gr` / `gI` / `K` | LSP：定义 / 引用 / 实现 / 悬浮文档 |
+| `<leader>cr` / `<leader>ca` / `gl` | LSP：重命名 / 快速修复 / 行内诊断 |
+| `]c` / `[c` | 在 Git hunk 之间跳转 |
+| `<localleader>d` / `b` / `B` / `c` / `n` / `i` / `o` / `x` / `r` / `R` | 调试：dap-ui / 断点 / 当前行断点 / 继续 / 跳过 / 进入 / 跳出 / 结束 / 重启 / 选择目标 |
+| `:Lazy` / `:Mason` / `:ClangdSetDb` | 插件管理 / Mason 面板 / 重新探测编译数据库并重启 clangd |
 
-格式化由 clangd 在保存前完成（等价 `clang-format`，共用项目的 `.clang-format`），
-也可手动执行 `:ClangdFormat`。若某个项目偏好格式化器而非保存时格式化，
-删掉 `dotfile/.config/nvim/lua/plugins/format.lua` 中对应的 `BufWritePre` 即可。
+格式化在保存前由 LazyVim 的 conform.nvim 执行；没有配置 formatter 的语言回落到 LSP，C/C++ 即 clangd（等价 `clang-format`，共享项目的 `.clang-format`）。需要临时关闭自动格式化用 `<leader>uf`。
 
 ## 新增或修改模块
 
@@ -280,11 +278,11 @@ journalctl --user -u frpc-web -f
 - **vscodeCdnUrl**：VSCode 升级后 CDN URL 的 commit/build 号会变，需在 `modules/nixos/default.nix` 中同步更新。
 - **XWayland**：niri 25.08+ 无内嵌 XWayland，由 `xwayland-satellite` 提供，X11 应用依赖。
 - **硬件配置**：`modules/nixos/hardware-configuration.nix` 由 `nixos-generate-config` 自动生成；当前手工将 `kvm-intel`/Intel 微码改为 AMD。重新生成会覆盖回 Intel 项，之后需再次改为 `kvm-amd`/AMD 微码。
-- **Neovim 配置归属**：`~/.config/nvim` 整个目录由 `dotfile/.config/nvim` 软链接而来，home-manager 不会往里写文件（模块里开了 `sideloadInitLua`）。**不要给插件加 `config = ...`**，否则 home-manager 会重新启用 `init.lua` 写入并与目录软链接冲突。
-- **Neovim 插件来源**：全部取自 `pkgs.vimPlugins`，属性名带 `-nvim` 后缀（`conform-nvim`、`which-key-nvim`、`gitsigns-nvim`…）。**没有用 lazy.nvim**：`nix-community/neovim-flake` 已 404、`folke/lazy.nvim` 与 `LazyVim` 的 flake.nix 均已移除。
-- **clangd 依赖编译数据库**：没有 `compile_commands.json` 时 clangd 退回启发式模式，头文件解析与重构会失效。CMake 工程用 `cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON` 构建。查找逻辑在 `lua/plugins/lsp.lua` 的 `find_compile_commands`：每一级目录既看自身，也看 `build/`、`out/` 等常见构建子目录（CMake 默认写在 `build/` 子目录里，只向上找是找不到的）。重新生成数据库后用 `:ClangdSetDb` 刷新。
-- **treesitter 语法**：由 `vimPlugins.nvim-treesitter-parsers.<lang>` 提供（共 329 个），已装 `c`/`cpp`/`objc`/`cmake`。语法是 Nix 侧编译的 `.so`，nvim 不会联网下载，也**不要**调用 `vim.treesitter.language.add` 去装其它语言。**注意查询（queries）不随语法包提供**：nixpkgs 对官方语言刻意跳过 `queries/`，而查询实际在 nvim-treesitter 插件的 `runtime/queries/` 里（插件目录下的 `runtime/` 不在 rtp 上），所以 `neovim.nix` 用 `overrideAttrs` 补了 `ln -sfn runtime/queries $out/queries`。少了这一步的症状是"不报错的纯文本"：高亮器已启动但匹配不到任何节点。
-- **图标（nvim-web-devicons）**：文件树、状态栏、LSP 符号与补全菜单的图标由 `nvim-web-devicons` 提供，在 `lua/config/options.lua` 中以 `vim.g.webdevicons = { default = true, NerdFont = true }` 显式开启 Nerd Font 变体。该设置**必须在插件加载前执行**（`options.lua` 是 `init.lua` 里最先执行的部分），否则图标会退回非 Nerd 字形。对应字形由 `modules/nixos/fonts.nix` 安装，终端与 GUI 应用需选用 Nerd Font 字体才能显示，否则图标位置显示为空白方块。
+- **Neovim 配置归属**：`~/.config/nvim` 由 `dotfile/.config/nvim` **逐文件建链**（目录本身可写，`lazy-lock.json` 等运行时文件直接落在里面），模块保持 `sideloadInitLua = true`，以免 home-manager 写入 `init.lua` 与目录镜像冲突。**不要给插件加 `config = ...`**。
+- **Neovim 是 LazyVim 发行版**：nix 只锁 `lazy.nvim` + `LazyVim` 核心；其余插件（snacks、blink.cmp、nvim-treesitter 等）由 lazy.nvim 首次启动时联网克隆到 `~/.local/share/nvim/lazy`，版本记录在运行时生成的 `lazy-lock.json`（建议提交复现）。因此这些插件不在 nix store 里，升级用 `:Lazy update` 后提交 lockfile。
+- **clangd 依赖编译数据库**：没有 `compile_commands.json` 时 clangd 退回启发式模式，头文件解析与重构会失效。CMake 工程用 `cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON` 构建。查找逻辑在 `dotfile/.config/nvim/lua/config/clangd.lua` 的 `find_compile_commands`（`:ClangdSetDb` 定义在 `lua/config/autocmds.lua`）：每一级目录既看自身，也看 `build/`、`out/` 等常见构建子目录。重新生成数据库后用 `:ClangdSetDb` 刷新。
+- **treesitter 语法**：parser 由 nvim-treesitter（LazyVim 默认插件族，main 分支）在首次打开对应文件时编译，依赖 PATH 上的 nix `tree-sitter` CLI 与 `gcc`（由 `modules/home/neovim.nix` 的 `extraPackages` 提供），产物落在 `~/.local/share/nvim/lazy/nvim-treesitter/parser/`。查询（queries）随插件自带；缺查询的症状是"不报错的纯文本"。
+- **图标**：文件树、状态栏与补全菜单的图标由 LazyVim 默认图标插件提供，字形来自 Nerd Font（由 `modules/nixos/fonts.nix` 安装）。终端与 GUI 应用需选用对应 Nerd Font，否则图标位置显示为空白方块。
 
 ## 输入源
 
