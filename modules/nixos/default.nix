@@ -48,7 +48,7 @@ in
         clash-verge
       ];
 
-      # 本地包派生统一来自 flake.overlays.default（overlays/*.nix），
+      # 本地包定义统一来自 flake.overlays.default（packages/ 目录），
       # 之后各模块直接用 pkgs.sddm-candy / pkgs.frpc-web 等即可。
       nixpkgs.overlays = [ self.overlays.default ];
 

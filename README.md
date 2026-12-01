@@ -65,7 +65,7 @@ nix fmt
 │   └── devshells/               # 开发环境（flake.devShells，`nix develop` 进入）
 ├── host/identity.nix            # 主机名/架构/用户名/stateVersion 的唯一来源（纯数据文件）
 ├── dotfile/                     # 用户原始配置；由 Home Manager 的 dotfile_dir 参数引用
-├── overlays/                    # callPackage 风格包派生（非 nixpkgs overlay）
+├── packages/                    # 自定义包定义（callPackage 风格，default.nix 为注册表）
 ├── sops/                        # sops 密文（可安全入库）
 └── AGENTS.md                    # 开发指南与易错点
 ```
@@ -76,6 +76,7 @@ nix fmt
 - 每个模块文件都是 flake-parts 模块，通过 `flake.modules.nixos.<name>` / `flake.modules.homeManager.<name>` 声明自己属于哪一类；class 选项在 `modules/flake/classes.nix` 中声明。同一个文件也可以同时提供多类模块。
 - `modules/host/visionary-computer.nix` 组装唯一的 `nixosConfigurations.visionary-computer`，引用的模块清单来自 `self.modules.nixos.default`。
 - `modules/nixos/default.nix` 是 NixOS 侧唯一启用清单；`modules/home/default.nix` 是 Home Manager 侧唯一启用清单。
+- `packages/default.nix` 是自定义包注册表，`modules/flake/packages.nix` 派生出 `flake.overlays.default`（在 `modules/nixos/default.nix` 挂载）与 `flake.packages.<system>`。
 - `identity` 不再通过 NixOS `specialArgs` 传递：系统模块在文件外层用 `let identity = import ../../host/identity.nix; in` 捕获；Home Manager 侧仍由 `modules/nixos/home-manager.nix` 的 `extraSpecialArgs` 注入 `inputs`/`identity`/`dotfile_dir`。
 
 ## 模块说明
@@ -143,9 +144,14 @@ nix fmt
 | --- | --- |
 | `cpp.nix` | 默认 C/C++ devShell：clang/clang++、clangd、clang-format、clang-tidy、cmake、ninja、gnumake、lldb；在仓库根目录 `nix develop` 进入 |
 
-### overlays（包派生）
+### packages（自定义包）
 
-`overlays/` 下是 `callPackage` 风格的包表达式；`modules/flake/overlays.nix` 把它们聚合成 `flake.overlays.default`，由 `modules/nixos/default.nix` 通过 `nixpkgs.overlays` 只挂载一次。模块里直接使用 `pkgs.<name>`（Home Manager 因 `useGlobalPkgs` 共用同一份 pkgs），不要再写相对路径的 `pkgs.callPackage ../../overlays/xxx.nix {}`。
+`packages/` 存放自定义包定义：每个文件是 `callPackage` 风格的包表达式，`packages/default.nix` 是名称注册表。`modules/flake/packages.nix` 从注册表派生两个输出：
+
+- `flake.overlays.default`：由 `modules/nixos/default.nix` 通过 `nixpkgs.overlays` 只挂载一次，模块里直接用 `pkgs.<name>`（Home Manager 因 `useGlobalPkgs` 共用同一份 pkgs）；
+- `flake.packages.<system>.<name>`：可单独构建调试，如 `nix build .#sddm-candy`。
+
+不要再写相对路径的 `pkgs.callPackage ../../packages/xxx.nix {}`；新增包时在 `packages/` 加文件并在 `packages/default.nix` 登记名字即可。
 
 | 文件 | 说明 |
 | --- | --- |
@@ -236,6 +242,9 @@ sudo nixos-rebuild switch --flake .
 # 进入 C/C++ 开发环境（clang/cmake/lldb 等，系统级不再安装）
 nix develop
 
+# 单独构建自定义包（packages/ 注册表）
+nix build .#sddm-candy
+
 # 查看系统代数并回滚
 sudo nixos-rebuild list-generations
 sudo nixos-rebuild switch --rollback
@@ -258,7 +267,7 @@ journalctl --user -u frpc-web -f
 
 `frpc-web` 监听 `0.0.0.0:7600`，且 NixOS 防火墙对所有来源开放 TCP 7600；首次使用前，在 `~/.config/frpc-web.env` 中设置 `FRP_ADMIN_PASSWORD=<强密码>` 并将文件权限设为 `600`，然后 rebuild。该面板使用明文 HTTP，避免在不可信网络或公网暴露；面板写入的 frpc 配置保存在 `~/.local/state/frpc-web/frpc.toml`，不由 Nix 管理；UI 通过用户级 systemd 控制 `frpc.service`。Web 密码文件是此模块的本地明文例外，不会进入 Nix store。
 
-`frpc.service` 已 `Install.WantedBy = [ "default.target" ]`，开机随用户 manager（`linger`）自启，并用 `Restart = always` 重试首次连接失败，不再需要登录面板手动重启。若经 frps 的 17600 端口（`frp` 代理 → 内网 `127.0.0.1:7600`）访问面板，面板发起的 restart/stop 会切断隧道本身、浏览器收不到响应；`overlays/frpc-web.nix` 里的 `systemctl` 包装脚本因此把这两个子命令延迟 2 秒交给 `systemd-run --user --on-active=2` 执行，先让 HTTP 响应走完隧道再重启，面板即可正常显示结果。
+`frpc.service` 已 `Install.WantedBy = [ "default.target" ]`，开机随用户 manager（`linger`）自启，并用 `Restart = always` 重试首次连接失败，不再需要登录面板手动重启。若经 frps 的 17600 端口（`frp` 代理 → 内网 `127.0.0.1:7600`）访问面板，面板发起的 restart/stop 会切断隧道本身、浏览器收不到响应；`packages/frpc-web.nix` 里的 `systemctl` 包装脚本因此把这两个子命令延迟 2 秒交给 `systemd-run --user --on-active=2` 执行，先让 HTTP 响应走完隧道再重启，面板即可正常显示结果。
 
 ## 注意事项
 

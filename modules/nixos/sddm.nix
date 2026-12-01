@@ -21,7 +21,7 @@ in
         enable = true;
         # nixos-26.05 起 nixpkgs 的 sddm 已切换为 Qt6 构建（kdePackages.sddm），
         # libsForQt5.sddm 已被移除，因此无法再使用 Qt5 版 SDDM。
-        # Candy 主题为 Qt5 QML 编写，已在 overlays/sddm-candy.nix 中适配 Qt6
+        # Candy 主题为 Qt5 QML 编写，已在 packages/sddm-candy.nix 中适配 Qt6
         # （补充 metadata.desktop 的 QtVersion=6，并将 QtGraphicalEffects 换成 Qt5Compat）。
         theme = pkgs.sddm-candy.name;
         wayland = {
