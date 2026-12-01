@@ -9,14 +9,10 @@
 }:
 let
   identity = import ../../host/identity.nix;
-
-  # 微软官方 CDN 下载地址，用于绕过被墙的 update.code.visualstudio.com
-  # 注意：VSCode 升级时需同步更新该 URL（commit 与 build 号会变），hash 由 nixpkgs 记录
-  vscodeCdnUrl = "https://vscode.download.prss.microsoft.com/dbazure/download/stable/8b640eef5a6c6089c029249d48efa5c99adf7d51/code-stable-x64-1778006615.tar.gz";
 in
 {
   flake.modules.nixos.default =
-    { pkgs, lib, ... }:
+    { pkgs, ... }:
     {
       imports = with self.modules.nixos; [
         configuration
@@ -77,21 +73,17 @@ in
         networkmanager
 
         # 编辑器
+        # 直接使用 nixpkgs 自带的 VSCode 下载地址。这里曾硬编码微软 CDN 的
+        # vscodeCdnUrl 绕过被墙的 update.code.visualstudio.com，但该 URL 含
+        # 版本相关的 commit/build 号：VSCode 每次升级（自动升级每周更新 nixpkgs）
+        # 都会变成 hash mismatch，维护成本高。该域名目前已可直连，故移除覆盖。
+        # 若再次不可达：`curl -I https://update.code.visualstudio.com/<版本>/linux-x64/stable`
+        # 取到 CDN 重定向地址后，再按需覆盖 fetchurl。
         (vscode.override {
           commandLineArgs = [
             "--enable-wayland-ime"
             "--ozone-platform-hint=wayland"
           ];
-          # 仅替换主程序下载地址；vscode-server（commit: 前缀）保持原样
-          fetchurl =
-            args:
-            pkgs.fetchurl (
-              args
-              // lib.optionalAttrs (
-                lib.hasPrefix "https://update.code.visualstudio.com/" args.url
-                && !lib.hasPrefix "https://update.code.visualstudio.com/commit:" args.url
-              ) { url = vscodeCdnUrl; }
-            );
         })
 
         # AI 助手：opencode 2（V2，numtide/llm-agents.nix，命令名为 opencode2；

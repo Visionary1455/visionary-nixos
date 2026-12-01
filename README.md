@@ -276,7 +276,7 @@ journalctl --user -u frpc-web -f
 - **`mutable` 文件**：`mutable = true` 的文件被复制而非软链接，且**必须同时 `force = true`**；从配置移除后目标文件不会自动删除。
 - **系统版本**：flake 跟随 `nixos-26.11`；`stateVersion` 保持 `26.05` 不变（它只用于状态迁移，不随发行版升级而改）。
 - **linger**：用户级服务（ddns-go、opencode2-serve）开机自启依赖 `users.users.visionary.linger = true`。
-- **vscodeCdnUrl**：VSCode 升级后 CDN URL 的 commit/build 号会变，需在 `modules/nixos/default.nix` 中同步更新。
+- **VSCode 下载地址**：直接用 nixpkgs 自带的 `update.code.visualstudio.com`（`modules/nixos/default.nix` 只加 Wayland/IME 的 `commandLineArgs`）。曾硬编码的 `vscodeCdnUrl` 会随版本失效、导致 hash mismatch，已移除；若该域名再次被墙，用 `curl -I https://update.code.visualstudio.com/<版本>/linux-x64/stable` 的重定向地址再覆盖 `fetchurl`。
 - **XWayland**：niri 25.08+ 无内嵌 XWayland，由 `xwayland-satellite` 提供，X11 应用依赖。
 - **硬件配置**：`modules/nixos/hardware-configuration.nix` 由 `nixos-generate-config` 自动生成；当前手工将 `kvm-intel`/Intel 微码改为 AMD。重新生成会覆盖回 Intel 项，之后需再次改为 `kvm-amd`/AMD 微码。
 - **Neovim 配置归属**：`~/.config/nvim` 由 `dotfile/.config/nvim` **逐文件建链**（目录本身可写，`lazy-lock.json` 等运行时文件直接落在里面），模块保持 `sideloadInitLua = true`，以免 home-manager 写入 `init.lua` 与目录镜像冲突。**不要给插件加 `config = ...`**。
