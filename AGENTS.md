@@ -26,10 +26,12 @@
   - `modules/host/visionary-computer.nix` — 唯一的 `nixosConfigurations.<hostname>`，只引用 `self.modules.nixos.default`。
 - `host/identity.nix` — 主机名/架构/用户名/`stateVersion` 的唯一来源。它是**纯数据文件**（不是 flake-parts 模块），所以留在 `modules/` 之外，避免被 import-tree 当成模块加载；各模块用相对路径 `import ../../host/identity.nix` 读取。
 - `dotfile/` — 镜像用户主目录的原始文件。仅 Home Manager 模块通过 `home-manager.extraSpecialArgs.dotfile_dir` 引用（定义在 `modules/nixos/home-manager.nix`），例：`source = dotfile_dir + /.config/kitty/kitty.conf`。`dotfile_dir` 必须是 **path**（`../../dotfile`）：各模块用 `path + /.config/...` 拼接，字符串在 pure eval 下不行。
+- `ripgrep` 已由 `modules/nixos/shell.nix` 安装，fish 交互式 shell 在 `dotfile/.config/fish/config.fish` 里已有 `alias grep='rg'`；不要替换系统 `grep` 二进制（大量脚本依赖 GNU grep 语义）。`lazygit` 由 `modules/home/git.nix` 的 `programs.lazygit.enable` 提供。
 - `overlays/` — **不是 nixpkgs overlay**，是 `callPackage` 风格的包派生，用 `pkgs.callPackage ../../overlays/xxx.nix {}` 引入（见 `modules/nixos/sddm.nix`）。
 
 ## 易错点
 
+- **delta/lazygit 分栏**：delta 0.19.x 只读 `~/.gitconfig`，而 Home Manager 的 Git 配置写在 `~/.config/git/config`，所以 `modules/home/git.nix` 把 `programs.delta.options` 额外镜像到 `~/.gitconfig`；删除它会让 delta 退回单栏。lazygit 0.61.1 只认 `git.pagers`（不是旧 `git.paging.pager`，**也不是更新版本的 `git.diffRenderers`**：0.61.1 遇到未知键不报错、直接忽略，表现为「delta 不生效」），并把 pager 放进与补丁面板等宽的 PTY；**不要**给 delta 传 `--width={{columnWidth}}`，该占位符是半宽，会让补丁只占面板一半。
 - **Dendritic 结构约定**：`flake.modules` 是自定义 flake 输出，`nix flake check` 会打印 `warning: unknown flake output 'modules'`，属正常现象。新增模块文件后先 `git add`，否则 Git flake 源里没有它，`nix flake check` 看到的还是旧集合。
 - nixpkgs 稳定分支为 `nixos-26.05`；内核 `linuxPackages_7_1`（`modules/nixos/bootloader.nix`）来自 `nixpkgs-unstable`。引用 unstable 包统一用 `inputs.nixpkgs-unstable.legacyPackages.<system>`。opencode 2（V2 CLI，命令名 `opencode2`）来自 flake input `llm-agents`（`github:numtide/llm-agents.nix#opencode2`，npm 平台二进制），在 `modules/nixos/default.nix` 的 `environment.systemPackages` 里以 `inputs.llm-agents.packages.${system}.opencode2` 引入；nixpkgs（含 unstable）的 `opencode` 仍是 1.x。升级时 `nix flake update llm-agents` 即可。**不要给 llm-agents 加 `inputs.nixpkgs.follows`**：该 flake 求值 `packages` 集合时会强制求值全部包的 meta，其部分包依赖比本仓库锁定的 nixpkgs-unstable 更新的属性（如 `installAgentSkills`），follows 后整个集合求值失败。
 - 自定义 `mutable` 选项（`modules/home/mutable.nix`）：`mutable = true` 的文件被复制而非软链接，且**必须同时 `force = true`**；从配置移除后目标文件不会自动删除。
