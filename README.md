@@ -61,7 +61,8 @@ nix fmt
 │   ├── host/                    # nixosConfigurations.<hostname>
 │   ├── nixos/                   # NixOS 类模块（default.nix 为启用清单）
 │   │   └── optional/            # 默认不启用的模块（dms/flatpak/gdm/nvidia/usb/virtualization）
-│   └── home/                    # Home Manager 类模块（default.nix 为启用清单）
+│   ├── home/                    # Home Manager 类模块（default.nix 为启用清单）
+│   └── devshells/               # 开发环境（flake.devShells，`nix develop` 进入）
 ├── host/identity.nix            # 主机名/架构/用户名/stateVersion 的唯一来源（纯数据文件）
 ├── dotfile/                     # 用户原始配置；由 Home Manager 的 dotfile_dir 参数引用
 ├── overlays/                    # callPackage 风格包派生（非 nixpkgs overlay）
@@ -103,7 +104,6 @@ nix fmt
 | `niri.nix` | niri 本体 + xwayland-satellite（X11 应用兼容） |
 | `shell.nix` | fish（默认 shell）+ 插件（fzf、hydro、forgit、grc） |
 | `lsp.nix` | 全套语言服务器 |
-| `cpp.nix` | C/C++ 工具链：clang/clang++、clangd、clang-format、clang-tidy、cmake、ninja、gnumake、lldb |
 | `dms.nix` | DankMaterialShell（默认禁用） |
 | `flatpak-module.nix` | Flatpak + 国内镜像（默认禁用） |
 | `virtualization.nix` | Docker + libvirt/QEMU 虚拟化（默认禁用） |
@@ -137,6 +137,12 @@ nix fmt
 | `wayvnc.nix` | wayvnc VNC 用户服务与 sops 配置（绑定 niri 图形会话） |
 | `frpc.nix` | frp 用户级客户端与 Web 管理面板 |
 
+### devshells（开发环境）
+
+| 文件 | 说明 |
+| --- | --- |
+| `cpp.nix` | 默认 C/C++ devShell：clang/clang++、clangd、clang-format、clang-tidy、cmake、ninja、gnumake、lldb；在仓库根目录 `nix develop` 进入 |
+
 ### overlays（包派生）
 
 | 文件 | 说明 |
@@ -150,6 +156,7 @@ nix fmt
 
 `nvim` 即为编辑器，`defaultEditor = true` 已让它成为 git 等外部工具的默认 `$EDITOR`。
 Lua 配置在 `dotfile/.config/nvim/`，改完执行 `home-manager` 部署即生效（软链接，无需复制）。
+工程里的 clang/cmake/lldb 由 `nix develop` 提供（见 `modules/devshells/cpp.nix`）；nvim 自己用的 clangd/clang-format/lldb-dap 来自 `modules/home/neovim.nix` 的 `extraPackages`，不受 devShell 影响。
 
 ### 开始一个 CMake 工程
 
@@ -218,6 +225,9 @@ nvim src/main.cpp
 ```bash
 # 部署（纯求值，无需 --impure）
 sudo nixos-rebuild switch --flake .
+
+# 进入 C/C++ 开发环境（clang/cmake/lldb 等，系统级不再安装）
+nix develop
 
 # 查看系统代数并回滚
 sudo nixos-rebuild list-generations

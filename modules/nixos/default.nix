@@ -42,7 +42,7 @@ in
 
         shell
         lsp
-        cpp
+        # C/C++ 工具链已移到 devShell：`nix develop`（见 modules/devshells/cpp.nix）
         niri
 
         clash-verge
