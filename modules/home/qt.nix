@@ -4,12 +4,13 @@
     { pkgs, dotfile_dir, ... }:
     {
       home.packages = with pkgs; [
-        libsForQt5.qt5ct
-        libsForQt5.qt5.qtbase
-        libsForQt5.qtstyleplugin-kvantum
-        libsForQt5.qtimageformats
-        libsForQt5.qtsvg
-        libsForQt5.qt5.qtwayland
+        # 26.11 移除了 libsForQt5 别名与 qt5ct：Qt5 直接用顶层 `qt5.*`，
+        # 配置工具换用 Qt6 的 `qt6ct`；Qt6 侧仍由 kdePackages 提供。
+        qt5.qtbase
+        qt5.qtimageformats
+        qt5.qtsvg
+        qt5.qtwayland
+        qt6Packages.qt6ct
         kdePackages.qtbase
         kdePackages.qtwayland
         kdePackages.qtstyleplugin-kvantum

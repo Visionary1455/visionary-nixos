@@ -1,5 +1,7 @@
 # Home Manager configuration for a noctalia-based desktop session.
 # noctalia v5：配置为 TOML 格式，选项名为 programs.noctalia。
+# 26.11 起 Home Manager 自带 `programs.noctalia` 模块（与上游模块同源），
+# 因此不再引入 inputs.noctalia.homeModules，版本随 nixpkgs 稳定分支。
 # 启动方式由 niri.nix 中的 spawn-at-startup "noctalia" 负责。
 #
 # settings 为从 noctalia 设置界面导出的全量配置，逐字嵌入下方 TOML 字符串。
@@ -7,12 +9,8 @@
 { ... }:
 {
   flake.modules.homeManager.noctalia =
-    { inputs, ... }:
+    { ... }:
     {
-      imports = [
-        inputs.noctalia.homeModules.default
-      ];
-
       programs.noctalia = {
         enable = true;
 

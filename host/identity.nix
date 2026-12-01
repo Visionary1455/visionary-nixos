@@ -5,6 +5,7 @@
   hostname = "visionary-computer";
   system = "x86_64-linux";
   username = "visionary";
+  # stateVersion 只用于状态迁移，保持首次安装时的值；升级系统版本（nixos-26.11）不改它。
   stateVersion = "26.05";
 
   # 仓库在本机上的可写路径。system.autoUpgrade 以 root 运行，必须指向可写仓库

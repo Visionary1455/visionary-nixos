@@ -17,7 +17,7 @@ pkgs.stdenv.mkDerivation {
         cp -r * $out/share/sddm/themes/Candy
         cd $out/share/sddm/themes/Candy
 
-        # nixos-26.05 的 sddm 为 Qt6 构建（sddm-greeter-qt6）。
+        # 26.05 起 nixpkgs 的 sddm 为 Qt6 构建（sddm-greeter-qt6），26.11 仍是。
         # 声明主题的 Qt 版本，否则 SDDM 会去找已被移除的 Qt5 sddm-greeter，
         # 导致主题无法显示（回退到默认主题）。
         cat > metadata.desktop <<'EOF'

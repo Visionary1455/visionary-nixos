@@ -88,7 +88,7 @@ nix fmt
 | 文件 | 说明 |
 | --- | --- |
 | `default.nix` | 系统模块聚合入口：集中导入启用中的模块 |
-| `bootloader.nix` | systemd-boot、unstable 内核 `linuxPackages_7_1`、启动条目上限 8 |
+| `bootloader.nix` | systemd-boot、稳定分支最新内核 `linuxPackages_latest`（当前 7.3.x）、启动条目上限 8 |
 | `nix.nix` | Nix 设置：实验特性、清华/ISCAS 镜像、GitHub token 引入、GOPROXY、store 自动优化 |
 | `gc.nix` | 每周自动 GC（保留 14 天）与定期 store 优化 |
 | `auto-upgrade.nix` | 每周自动升级：以 `identity.repoPath` 为 flake（可写仓库）更新 nixpkgs，只更新 `flake.lock`、不自动提交 |
@@ -272,8 +272,9 @@ journalctl --user -u frpc-web -f
 - **无需 `--impure`**：本机凭据由 sops-nix 在 activation 阶段解密注入（`sops.templates` + `sops.placeholder`），ddns-go/opencode 均已改为该方式，纯求值即可部署。纯模式下 flake 只读取 git 已跟踪的文件，新增文件请先 `git add`（或临时用 `path:.`）。
 - **国内镜像（flake `nixConfig`）**：`flake.nix` 顶层的 `nixConfig.extra-substituters` 让系统 nix.conf 生效前也走清华/ISCAS 镜像。该设置不在 Nix 白名单内，需 `accept-flake-config` 才自动生效：`modules/nixos/nix.nix` 已设 `accept-flake-config = true`，但**首次** rebuild 时它尚未写入 `/etc/nix/nix.conf`，故首次请加 `--accept-flake-config`（或对交互提示回答 `y`）。
 - **凭据保密**：所有密钥加密存于 `sops/secrets.yaml`（可安全入库），age 私钥在 `~/.config/sops/age/keys.txt`（严禁入库）。修改凭据后 `sops -e -i sops/secrets.yaml` 再 rebuild。
-- **unstable 引用**：内核来自 `nixpkgs-unstable`，引用统一用 `inputs.nixpkgs-unstable.legacyPackages.<system>`。opencode 2（V2 CLI，命令名 `opencode2`）来自 flake input `llm-agents`（`github:numtide/llm-agents.nix`），不加 `nixpkgs.follows`（见 AGENTS.md）。
+- **unstable 引用**：内核不再来自 unstable（改用稳定分支的 `linuxPackages_latest`）；仅少数包（如 clash-verge）从 `inputs.nixpkgs-unstable.legacyPackages.<system>` 取。opencode 2（V2 CLI，命令名 `opencode2`）来自 flake input `llm-agents`（`github:numtide/llm-agents.nix`），不加 `nixpkgs.follows`（见 AGENTS.md）。
 - **`mutable` 文件**：`mutable = true` 的文件被复制而非软链接，且**必须同时 `force = true`**；从配置移除后目标文件不会自动删除。
+- **系统版本**：flake 跟随 `nixos-26.11`；`stateVersion` 保持 `26.05` 不变（它只用于状态迁移，不随发行版升级而改）。
 - **linger**：用户级服务（ddns-go、opencode2-serve）开机自启依赖 `users.users.visionary.linger = true`。
 - **vscodeCdnUrl**：VSCode 升级后 CDN URL 的 commit/build 号会变，需在 `modules/nixos/default.nix` 中同步更新。
 - **XWayland**：niri 25.08+ 无内嵌 XWayland，由 `xwayland-satellite` 提供，X11 应用依赖。
@@ -288,12 +289,12 @@ journalctl --user -u frpc-web -f
 
 | 输入 | 来源 | 分支 |
 | --- | --- | --- |
-| nixpkgs | `github:nixos/nixpkgs` | `nixos-26.05` |
+| nixpkgs | `github:nixos/nixpkgs` | `nixos-26.11` |
 | nixpkgs-unstable | `github:NixOS/nixpkgs` | `nixos-unstable` |
 | llm-agents | `github:numtide/llm-agents.nix` | — |
 | flake-parts | `github:hercules-ci/flake-parts` | — |
 | import-tree | `github:vic/import-tree` | — |
-| home-manager | `github:nix-community/home-manager` | `release-26.05` |
+| home-manager | `github:nix-community/home-manager` | `release-26.11` |
 | nix-skills | `github:olafkfreund/nix-skills` | — |
 | nixos-hardware | `github:NixOS/nixos-hardware` | `master` |
 | noctalia | `github:noctalia-dev/noctalia-shell` | — |
