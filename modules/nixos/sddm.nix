@@ -5,14 +5,10 @@ in
 {
   flake.modules.nixos.sddm =
     { pkgs, ... }:
-    let
-      sddm-candy = pkgs.callPackage ../../overlays/sddm-candy.nix { };
-      Bibata-Modern-Ice = pkgs.callPackage ../../overlays/Bibata-Modern-Ice.nix { };
-    in
     {
       environment.systemPackages = [
-        sddm-candy
-        Bibata-Modern-Ice
+        pkgs.sddm-candy
+        pkgs.Bibata-Modern-Ice
       ];
 
       # Add this section to ensure cursor theme is properly loaded
@@ -27,7 +23,7 @@ in
         # libsForQt5.sddm 已被移除，因此无法再使用 Qt5 版 SDDM。
         # Candy 主题为 Qt5 QML 编写，已在 overlays/sddm-candy.nix 中适配 Qt6
         # （补充 metadata.desktop 的 QtVersion=6，并将 QtGraphicalEffects 换成 Qt5Compat）。
-        theme = sddm-candy.name;
+        theme = pkgs.sddm-candy.name;
         wayland = {
           enable = true;
           # 默认合成器 weston(--shell=kiosk) 不渲染光标且输入投递异常，

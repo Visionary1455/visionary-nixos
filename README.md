@@ -60,7 +60,7 @@ nix fmt
 │   ├── flake/                   # flake 级输出：classes.nix（模块类声明）、checks.nix
 │   ├── host/                    # nixosConfigurations.<hostname>
 │   ├── nixos/                   # NixOS 类模块（default.nix 为启用清单）
-│   │   └── optional/            # 默认不启用的模块（dms/flatpak/gdm/nvidia/usb/virtualization）
+│   │   └── optional/            # 默认不启用的 6 个模块（用 mkNixosModules 的函数参数开启）
 │   ├── home/                    # Home Manager 类模块（default.nix 为启用清单）
 │   └── devshells/               # 开发环境（flake.devShells，`nix develop` 进入）
 ├── host/identity.nix            # 主机名/架构/用户名/stateVersion 的唯一来源（纯数据文件）
@@ -145,6 +145,8 @@ nix fmt
 
 ### overlays（包派生）
 
+`overlays/` 下是 `callPackage` 风格的包表达式；`modules/flake/overlays.nix` 把它们聚合成 `flake.overlays.default`，由 `modules/nixos/default.nix` 通过 `nixpkgs.overlays` 只挂载一次。模块里直接使用 `pkgs.<name>`（Home Manager 因 `useGlobalPkgs` 共用同一份 pkgs），不要再写相对路径的 `pkgs.callPackage ../../overlays/xxx.nix {}`。
+
 | 文件 | 说明 |
 | --- | --- |
 | `sddm-candy.nix` | Candy 主题，已适配 Qt6（Qt5Compat.GraphicalEffects） |
@@ -210,15 +212,20 @@ nvim src/main.cpp
 2. 启用模块：把 `<name>` 加进对应启用清单
    - 系统模块 → `modules/nixos/default.nix` 的 `imports`
    - 用户模块 → `modules/home/default.nix` 的 `imports`
-3. 禁用模块：从启用清单里删掉该名字即可，文件保留（`modules/nixos/optional/` 下的模块就是这样默认关闭的）。
-4. 需要 flake input 或 identity 时，在模块文件**外层**捕获（`{ inputs, ... }:`，或 `let identity = import ../../host/identity.nix; in`），不要再新增 `specialArgs`。
-5. 需要引用 `dotfile/` 下的文件时，在 Home Manager 模块中使用 `dotfile_dir`（由 `modules/nixos/home-manager.nix` 注入）：
+3. 禁用模块：从启用清单里删掉该名字即可，文件保留。
+4. 可选模块（`modules/nixos/optional/` 下的 dms/flatpak/gdm/nvidia/usb/virtualization）不放进 `imports`，而是用函数参数启用：
+   ```nix
+   modules = self.lib.mkNixosModules { optional = [ "dms" "nvidia" ]; };
+   ```
+   不传 `optional`（或传空列表）即全部关闭，见 `modules/host/visionary-computer.nix`。
+5. 需要 flake input 或 identity 时，在模块文件**外层**捕获（`{ inputs, ... }:`，或 `let identity = import ../../host/identity.nix; in`），不要再新增 `specialArgs`。
+6. 需要引用 `dotfile/` 下的文件时，在 Home Manager 模块中使用 `dotfile_dir`（由 `modules/nixos/home-manager.nix` 注入）：
    ```nix
    home.file.".config/xxx/yyy" = {
      source = dotfile_dir + /.config/xxx/yyy;
    };
    ```
-6. 新增文件后先 `git add`：Git flake 源不包含未跟踪文件，否则 `nix flake check` 看不到新模块。
+7. 新增文件后先 `git add`：Git flake 源不包含未跟踪文件，否则 `nix flake check` 看不到新模块。
 
 ## 常用命令
 

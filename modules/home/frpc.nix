@@ -8,14 +8,13 @@
       ...
     }:
     let
-      frpcWeb = pkgs.callPackage ../../overlays/frpc-web.nix { };
       frpcConfig = "${config.xdg.stateHome}/frpc-web/frpc.toml";
       frpcData = "${config.xdg.stateHome}/frpc-web";
       webPasswordFile = "${config.xdg.configHome}/frpc-web.env";
     in
 
     {
-      home.packages = [ frpcWeb ];
+      home.packages = [ pkgs.frpc-web ];
 
       home.activation.createFrpcWebState = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         mkdir -p "${frpcData}"
@@ -58,7 +57,7 @@
             "WEB_PORT=7600"
           ];
           EnvironmentFile = "-${webPasswordFile}";
-          ExecStart = "${frpcWeb}/bin/frpc-web";
+          ExecStart = "${pkgs.frpc-web}/bin/frpc-web";
           Restart = "on-failure";
           RestartSec = 5;
           NoNewPrivileges = true;

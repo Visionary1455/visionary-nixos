@@ -8,6 +8,8 @@ in
 {
   flake.nixosConfigurations.${identity.hostname} = inputs.nixpkgs.lib.nixosSystem {
     system = identity.system;
-    modules = [ self.modules.nixos.default ];
+    # 可选模块按函数参数启用，例如 { optional = [ "dms" ]; }；
+    # 不传即全部关闭（可选项见 modules/nixos/optional/）。
+    modules = self.lib.mkNixosModules { optional = [ ]; };
   };
 }

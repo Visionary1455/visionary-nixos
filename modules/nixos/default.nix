@@ -1,7 +1,7 @@
 # NixOS 类模块的唯一启用清单。
-# 每个文件通过 `flake.modules.nixos.<name>` 暴露自己（见 modules/nixos/*.nix），
-# 这里只决定哪些进入系统配置；未列入的文件（如 optional/ 下）保持“已定义但未启用”，
-# 需要时把名字加进下方 imports 即可，不必再改文件路径。
+# 每个文件通过 `flake.modules.nixos.<name>` 暴露自己（见 modules/nixos/*.nix）。
+# 普通模块直接列在下方 imports；可选模块（modules/nixos/optional/）不在这里，
+# 而是由 `flake.lib.mkNixosModules` 的函数参数开关，见文件末尾。
 {
   self,
   inputs,
@@ -46,16 +46,11 @@ in
         niri
 
         clash-verge
-
-        # 可选模块（默认不启用）：取消注释即可启用，
-        # 对应文件位于 modules/nixos/optional/。
-        # dms
-        # flatpak
-        # gdm
-        # nvidia
-        # usb
-        # virtualization
       ];
+
+      # 本地包派生统一来自 flake.overlays.default（overlays/*.nix），
+      # 之后各模块直接用 pkgs.sddm-candy / pkgs.frpc-web 等即可。
+      nixpkgs.overlays = [ self.overlays.default ];
 
       environment.systemPackages = with pkgs; [
         # 基础工具
@@ -108,4 +103,19 @@ in
       # （如 modules/home/ddns-go.nix 中的 ddns-go）在开机后无需登录即可自启
       users.users.${identity.username}.linger = true;
     };
+
+  # 可选模块（modules/nixos/optional/ 下的 6 个）的统一开关。
+  # 只能通过函数参数启用，不再往 imports 清单里加名字：
+  #   modules = self.lib.mkNixosModules { optional = [ "dms" "nvidia" ]; };
+  # 不传参（或 optional = [ ]）即全部关闭。
+  flake.lib.mkNixosModules =
+    {
+      optional ? [ ],
+    }:
+    [ self.modules.nixos.default ]
+    ++ map (
+      name:
+      self.modules.nixos.${name}
+        or (throw "mkNixosModules: 未知的可选模块 '${name}'（可选项见 modules/nixos/optional/）")
+    ) optional;
 }

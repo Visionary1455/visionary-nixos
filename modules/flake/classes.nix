@@ -5,6 +5,12 @@
 # 同一个文件也可以同时提供多个 class 的模块（Dendritic 的核心能力）。
 { lib, ... }:
 {
+  options.flake.lib = lib.mkOption {
+    type = lib.types.lazyAttrsOf lib.types.raw;
+    default = { };
+    description = "flake 内部共享的辅助函数（辅助工具，不是标准 flake 输出）。";
+  };
+
   options.flake.modules = {
     nixos = lib.mkOption {
       type = lib.types.lazyAttrsOf lib.types.raw;

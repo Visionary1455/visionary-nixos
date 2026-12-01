@@ -16,7 +16,7 @@
 - `flake.nix` — 只放 `inputs`、`nixConfig` 和一行 `outputs`：`flake-parts.lib.mkFlake` + `inputs.import-tree ./modules`。**不要在这里加模块 imports**：`modules/` 下每个 `.nix` 文件都会被自动收集。
 - `modules/` — 每个文件都是 flake-parts 模块，通过把模块挂到某个 class 下声明自己属于哪一类：`flake.modules.nixos.<name>` 是 NixOS 模块，`flake.modules.homeManager.<name>` 是 Home Manager 模块（class 选项声明在 `modules/flake/classes.nix`）。同一个文件可以同时提供多个 class 的模块。不写显式 `imports` 清单——新增文件即自动生效。
   - `modules/nixos/default.nix` — NixOS 类模块的唯一启用清单（`imports = with self.modules.nixos; [...]`）、系统级 `environment.systemPackages` 与用户 linger。新增 NixOS 模块：在 `modules/nixos/<name>.nix` 定义 `flake.modules.nixos.<name>`，再把 `<name>` 加进这里。
-  - `modules/nixos/optional/` — 默认不启用的模块（dms/flatpak/gdm/nvidia/usb/virtualization）。文件照常被 import-tree 加载并求值，只是不在 `default` 清单里；启用时把名字加进 `modules/nixos/default.nix`（不要靠注释文件来禁用）。
+  - `modules/nixos/optional/` — 默认不启用的 6 个模块（dms/flatpak/gdm/nvidia/usb/virtualization）。它们不在 `imports` 清单里，只能通过 `flake.lib.mkNixosModules` 的**函数参数**启用：`modules = self.lib.mkNixosModules { optional = [ "dms" ]; };`（见 `modules/host/visionary-computer.nix`），不传即全部关闭。
   - `modules/home/default.nix` — Home Manager 类模块的启用清单与用户级公共设置（`home.username`/`stateVersion` 等）。
   - `modules/home/*.nix` — 用户环境模块。它们通过 `home-manager.extraSpecialArgs` 获得 `inputs`/`identity`/`dotfile_dir`（见 `modules/nixos/home-manager.nix`），所以继续用 `{ pkgs, dotfile_dir, ... }:` 参数即可。
   - `modules/nixos/*.nix` — 系统模块。**已无 NixOS `specialArgs`**：需要 flake input 或 identity 时，在文件外层 `{ inputs, ... }:` 捕获、或用 `let identity = import ../../host/identity.nix; in`，再挂到 `flake.modules.nixos.<name>`。
@@ -27,7 +27,7 @@
 - `host/identity.nix` — 主机名/架构/用户名/`stateVersion` 的唯一来源。它是**纯数据文件**（不是 flake-parts 模块），所以留在 `modules/` 之外，避免被 import-tree 当成模块加载；各模块用相对路径 `import ../../host/identity.nix` 读取。
 - `dotfile/` — 镜像用户主目录的原始文件。仅 Home Manager 模块通过 `home-manager.extraSpecialArgs.dotfile_dir` 引用（定义在 `modules/nixos/home-manager.nix`），例：`source = dotfile_dir + /.config/kitty/kitty.conf`。`dotfile_dir` 必须是 **path**（`../../dotfile`）：各模块用 `path + /.config/...` 拼接，字符串在 pure eval 下不行。
 - `ripgrep` 已由 `modules/nixos/shell.nix` 安装，fish 交互式 shell 在 `dotfile/.config/fish/config.fish` 里已有 `alias grep='rg'`；不要替换系统 `grep` 二进制（大量脚本依赖 GNU grep 语义）。`lazygit` 由 `modules/home/git.nix` 的 `programs.lazygit.enable` 提供。
-- `overlays/` — **不是 nixpkgs overlay**，是 `callPackage` 风格的包派生，用 `pkgs.callPackage ../../overlays/xxx.nix {}` 引入（见 `modules/nixos/sddm.nix`）。
+- `overlays/` — `callPackage` 风格的包表达式（不是 nixpkgs overlay 文件）。它们由 `modules/flake/overlays.nix` 聚合成 `flake.overlays.default`，在 `modules/nixos/default.nix` 里通过 `nixpkgs.overlays` 只挂一次；消费方（含 Home Manager，`useGlobalPkgs` 共用同一份 pkgs）直接写 `pkgs.sddm-candy` / `pkgs.frpc-web`，**不要**再写相对路径的 `pkgs.callPackage ../../overlays/xxx.nix {}`。
 
 ## 易错点
 
