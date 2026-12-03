@@ -11,6 +11,11 @@ opt.cursorline = true
 opt.scrolloff = 4
 opt.sidescrolloff = 8
 
+-- 真彩色：LazyVim 默认已开启 termguicolors，这里再显式声明一次；
+-- 同时补上 COLORTERM，方便按真彩色能力判断的插件/子进程（SSH/tmux 下常丢失）。
+opt.termguicolors = true
+vim.env.COLORTERM = 'truecolor'
+
 -- 搜索
 opt.ignorecase = true
 opt.smartcase = true

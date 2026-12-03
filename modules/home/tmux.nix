@@ -100,6 +100,10 @@
         extraConfig = ''
           # kitty 支持真彩色与下划线，透传给 tmux 面板内的程序
           set -as terminal-features ",xterm-kitty:RGB:usstyle"
+          # 真彩色：外层终端（SSH 下通常是 xterm-256color）的 terminfo 往往不带 RGB，
+          # 显式告知 tmux；linux 虚拟控制台不支持，单独禁用。
+          set -as terminal-features ",*:RGB"
+          set -as terminal-features ",linux*:RGB@"
           # 关闭窗口后重排编号，避免编号跳空
           set -g renumber-windows on
           # 与系统剪贴板互通（kitty 支持 OSC 52）
