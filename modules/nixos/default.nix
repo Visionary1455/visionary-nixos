@@ -73,6 +73,8 @@ in
         # VLC 3.x 是 Qt5/X11 应用，在 niri 下经 xwayland-satellite 运行；
         # AMD 核显的 VA-API 硬解由 modules/nixos/opengl.nix 的 hardware.graphics 提供。
         vlc
+        # 网易云音乐 GTK 客户端（第三方 Rust/GTK 实现，非官方 Electron 版）
+        netease-cloud-music-gtk
 
         # 输入法相关网络工具
         networkmanager
