@@ -132,6 +132,7 @@ nix fmt
 | `niri.nix` | niri 的 config.kdl（内联管理） |
 | `neovim.nix` | Neovim + LazyVim：nix 锁 `lazy.nvim`/`LazyVim` 核心，其余插件由 lazy 首次启动克隆；Lua 配置镜像到 `~/.config/nvim` |
 | `noctalia.nix` | Noctalia shell 全量配置 |
+| `obsidian.nix` | 官方 AppImage 版 Obsidian：Wayland 启动、obsidian:// 协议、图标与桌面入口 |
 | `ddns-go.nix` | ddns-go 用户级服务 + 配置（凭据经 sops-nix 模板注入） |
 | `opencode.nix` | opencode 配置（server/TUI 插件、AGENTS.md） |
 | `nix-skills.nix` | 引入 `nix-skills` Home Manager 模块，把 Nix/NixOS 技能集安装到 `~/.config/opencode/skills` |
@@ -156,6 +157,7 @@ nix fmt
 | 文件 | 说明 |
 | --- | --- |
 | `sddm-candy.nix` | Candy 主题，已适配 Qt6（Qt5Compat.GraphicalEffects） |
+| `obsidian-appimage.nix` | 官方 Obsidian AppImage：fetchurl 固定版本/sha256 + appimageTools 包装，强制 Wayland |
 | `Bibata-Modern-Ice.nix` | 鼠标光标主题 |
 | `fcitx5-pinyin-moegirl.nix` / `fcitx5-pinyin-zhwiki.nix` | fcitx5 中文词库 |
 | `frpc-web.nix` | 固定上游 commit 构建 frpc-web，并适配用户级 systemd 与 `0.0.0.0` 监听 |

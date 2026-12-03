@@ -25,6 +25,7 @@ in
         niri
         nix-skills
         noctalia
+        obsidian
         opencode
         shell
         terminals

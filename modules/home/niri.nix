@@ -124,6 +124,18 @@
               clip-to-geometry true
           }
 
+          // ================ Obsidian 窗口规则（按需启用） ================
+          // Electron 在 Wayland 下可能把 app_id 报成 md.obsidian.Obsidian 或 electron。
+          // niri 的 match app-id 是正则，需要时用下面的规则同时匹配三者：
+          // `niri msg windows` 先看实际 app_id，再决定是否启用。
+          // 取舍：匹配 electron 会命中所有没有设置 app_id 的 Electron 应用；
+          // 如果实际 app_id 就是 obsidian/md.obsidian.Obsidian，建议只写这两个。
+          // window-rule {
+          //     match app-id="^(obsidian|md.obsidian.Obsidian|electron)$"
+          //     // 在这里放你的窗口行为，例如固定到工作区：
+          //     open-on-workspace "2"
+          // }
+
           // 调试/激活设置
           debug {
               // 允许通知操作和窗口激活

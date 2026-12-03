@@ -8,4 +8,5 @@
   fcitx5-pinyin-moegirl = callPackage ./fcitx5-pinyin-moegirl.nix { };
   fcitx5-pinyin-zhwiki = callPackage ./fcitx5-pinyin-zhwiki.nix { };
   frpc-web = callPackage ./frpc-web.nix { };
+  obsidian-appimage = callPackage ./obsidian-appimage.nix { };
 }
