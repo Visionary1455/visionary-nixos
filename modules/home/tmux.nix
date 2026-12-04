@@ -7,6 +7,10 @@
       # 开机服务与 SSH 自动 attach 共用同一个会话名
       sessionName = "main";
 
+      # 状态栏圆角分隔符：Powerline 的 U+E0B4（右半圆）。
+      # 私有区字符容易被编辑工具吞掉，这里用 JSON 的 \u 转义生成。
+      arrow = builtins.fromJSON "\"\\uE0B4\"";
+
       # 状态栏右段：CPU / MEM / VPN。
       # 输出直接带 tmux 样式序列（#[fg=...]），由 status-right 的 #(...) 插入。
       # PROXY/TUN 只在内部用于推导 VPN 状态：
@@ -104,38 +108,58 @@
           # 显式告知 tmux；linux 虚拟控制台不支持，单独禁用。
           set -as terminal-features ",*:RGB"
           set -as terminal-features ",linux*:RGB@"
+          # 与上面的 *:RGB 等价，保留这条以覆盖显式声明为 xterm-256color 的远端终端
+          set -ag terminal-overrides ",xterm-256color:RGB"
           # 关闭窗口后重排编号，避免编号跳空
           set -g renumber-windows on
           # 与系统剪贴板互通（kitty 支持 OSC 52）
           set -g set-clipboard on
 
-          # ==== 状态栏：Catppuccin Mocha（与 kitty 主题一致），替代默认绿条 ====
-          set -g status-interval 5
+          # ==== 配色变量（Catppuccin Mocha）====
+          # %hidden 是配置文件专用指令（不是 tmux 命令，需 tmux >= 3.5）：值写入
+          # tmux 全局环境，但不传给面板里启动的进程。下面的 #{BG} 在绘制时读取。
+          %hidden BG="#1e1e2e"
+          %hidden FG="#cdd6f4"
+          # 三段主色：深 → 中 → 亮
+          %hidden C1="#313244"
+          %hidden C2="#89b4fa"
+          %hidden C3="#cba6f7"
+          %hidden DARK="#1e1e2e"
+
+          # ==== 状态栏：Catppuccin Mocha 连续色带 + powerline 箭头 ====
+          set -g status on
           set -g status-position bottom
+          set -g status-interval 5
           set -g status-justify left
-          set -g status-style "bg=#181825,fg=#cdd6f4"
-          set -g status-left-length 32
+          # 基底用 C1：窗口列表和段间空隙都铺满，整条栏不再露出 BG
+          set -g status-style "bg=#{C1},fg=#{FG}"
+          set -g status-left-length 70
+          # 右侧只有 CPU/MEM/VPN 监控段，80 足够
           set -g status-right-length 80
 
-          # 左侧：会话名（蓝底深字），尾部用颜色块收边
-          set -g status-left "#[bg=#87b0f9,fg=#11111b,bold] #{session_name} #[bg=#181825,fg=#87b0f9]▎#[default] "
+          # 左侧：会话名（C1）→ 当前目录（C2）→ git 分支（C3）
+          # 段与段之间用 powerline 圆角分隔符（U+E0B4）：
+          # 它的 fg 是上一段底色、bg 是下一段底色，形成圆角过渡。
+          set -g status-left "#[bg=#{C1},fg=#{FG},bold] #S #[fg=#{C1},bg=#{C2}]${arrow}#[bg=#{C2},fg=#{DARK}] #{=/-36/…:pane_current_path} #[fg=#{C2},bg=#{C3}]${arrow}#[bg=#{C3},fg=#{DARK}] ⑂ main #[fg=#{C3},bg=#{C1}]${arrow}"
 
-          # 窗口列表：当前窗口用浅色块 + 蓝字强调
+          # 右侧：先从 C1 过渡回 BG，再显示 CPU │ MEM │ VPN
+          set -g status-right "#[fg=#{C1},bg=#{BG}]${arrow} #(${statusRight}/bin/tmux-status-right) "
+
+          # 窗口列表：整段铺 C1，当前窗口保持亮紫，并用圆角收尾
           set -g window-status-separator ""
-          set -g window-status-format "#[fg=#6c7086] #I #[fg=#cdd6f4]#W #[default]"
-          set -g window-status-current-format "#[bg=#313244,fg=#87b0f9,bold] #I #W #[bg=#181825,fg=#87b0f9]▎#[default]"
+          setw -g window-status-style "bg=#{C1},fg=#a6adc8"
+          setw -g window-status-format "#[bg=#{C1},fg=#a6adc8] #I:#W "
+          setw -g window-status-current-style "bg=#{C3},fg=#{DARK},bold"
+          setw -g window-status-current-format "#[bg=#{C3},fg=#{DARK},bold] #I:#W #[fg=#{C3},bg=#{C1}]${arrow}"
           set -g window-status-activity-style "fg=#f9e2af,bold"
-          set -g window-status-bell-style "bg=#f38ba8,fg=#11111b,bold"
-
-          # 右侧：CPU │ MEM │ Clash VPN（不显示主机名/用户名/日期/时间）
-          set -g status-right " #(${statusRight}/bin/tmux-status-right) #[default]"
+          set -g window-status-bell-style "bg=#f38ba8,fg=#{DARK},bold"
 
           # 面板边框、消息与复制模式配色
-          set -g pane-border-style "fg=#313244"
-          set -g pane-active-border-style "fg=#87b0f9"
-          set -g message-style "bg=#313244,fg=#cdd6f4"
-          set -g message-command-style "bg=#313244,fg=#87b0f9"
-          set -g mode-style "bg=#87b0f9,fg=#11111b"
+          set -g pane-border-style "fg=#{C1}"
+          set -g pane-active-border-style "fg=#{C3}"
+          set -g message-style "bg=#{C2},fg=#{DARK}"
+          set -g message-command-style "bg=#{C3},fg=#{DARK}"
+          set -g mode-style "bg=#{C2},fg=#{DARK}"
         '';
       };
 
