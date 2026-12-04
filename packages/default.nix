@@ -4,6 +4,7 @@
 { callPackage }:
 {
   sddm-candy = callPackage ./sddm-candy.nix { };
+  clashctl = callPackage ./clashctl.nix { };
   Bibata-Modern-Ice = callPackage ./Bibata-Modern-Ice.nix { };
   fcitx5-pinyin-moegirl = callPackage ./fcitx5-pinyin-moegirl.nix { };
   fcitx5-pinyin-zhwiki = callPackage ./fcitx5-pinyin-zhwiki.nix { };
