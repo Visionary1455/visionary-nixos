@@ -3,6 +3,8 @@
   python3,
   glib,
   gsettings-desktop-schemas,
+  curl,
+  cacert,
 }:
 
 let
@@ -15,10 +17,13 @@ writeShellApplication {
   runtimeInputs = [
     python3
     glib
+    curl
   ];
 
   text = ''
     export GSETTINGS_SCHEMA_DIR="${schemaDir}"
+    export SSL_CERT_FILE="${cacert}/etc/ssl/certs/ca-bundle.crt"
+    export CURL_CA_BUNDLE="$SSL_CERT_FILE"
     exec ${python3}/bin/python3 ${./clashctl.py} "$@"
   '';
 

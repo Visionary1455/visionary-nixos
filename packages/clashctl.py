@@ -25,6 +25,11 @@ GROUP_TYPES = {"Selector", "URLTest", "Fallback", "LoadBalance", "Relay"}
 BUILTIN_TYPES = {"Direct", "Reject", "Pass", "Compatible", "PassRule", "RejectDrop"}
 DEFAULT_URL = "https://www.google.com/generate_204"
 DEFAULT_TIMEOUT = 5000
+EXTERNAL_TARGETS = (
+    ("https://www.google.com/generate_204", {204}),
+    ("https://www.youtube.com", {200}),
+    ("https://github.com", {200}),
+)
 
 
 def default_socket() -> str:
@@ -142,6 +147,53 @@ def delay_one(socket_path: str, name: str, url: str, timeout_ms: int):
     return name, None, message or "失败"
 
 
+def real_http_check(port: int, url: str, expected: set[int], timeout: int = 12):
+    cmd = [
+        "curl",
+        "--noproxy",
+        "",
+        "-x",
+        f"http://127.0.0.1:{port}",
+        "-sS",
+        "-L",
+        "--max-redirs",
+        "3",
+        "-o",
+        "/dev/null",
+        "--connect-timeout",
+        "5",
+        "--max-time",
+        str(timeout),
+        "-w",
+        "%{http_code} %{time_total}",
+        url,
+    ]
+    try:
+        result = subprocess.run(cmd, text=True, capture_output=True)
+    except FileNotFoundError as exc:
+        raise RuntimeError("找不到 curl，请确认包运行时包含 curl") from exc
+
+    code, _, elapsed = result.stdout.strip().partition(" ")
+    if result.returncode != 0:
+        lines = result.stderr.strip().splitlines()
+        message = lines[-1] if lines else f"curl exit {result.returncode}"
+        return False, f"失败: {message}"
+    if not code.isdigit() or int(code) not in expected:
+        return False, f"HTTP {code or '?'} ({elapsed})"
+    return True, f"HTTP {code} ({elapsed} s)"
+
+
+def check_external(socket_path: str, node_name: str) -> None:
+    port = core_mixed_port(socket_path)
+    print(f"外网连通性（通过 127.0.0.1:{port}，当前代理 {node_name}）:")
+    all_ok = True
+    for url, expected in EXTERNAL_TARGETS:
+        ok, detail = real_http_check(port, url, expected)
+        all_ok = all_ok and ok
+        print(f"  {pad(url, 46)} {detail}")
+    print(f"  结论: {'可以访问外网' if all_ok else '外网访问失败'}")
+
+
 def run_test(
     socket_path: str,
     url: str,
@@ -192,6 +244,10 @@ def run_test(
         proxy_type = proxies.get(name, {}).get("type", "?")
         result = f"{delay} ms" if delay is not None else f"失败: {error}"
         print(f"{pad(name, 28)} {pad(proxy_type, 12)} {result}")
+
+    if current:
+        print()
+        check_external(socket_path, names[0])
 
 
 def print_status(socket_path: str) -> None:
@@ -483,8 +539,8 @@ def interactive_menu(socket_path: str) -> None:
         print(f" 当前: {group or '-'} -> {current}")
         print("-" * 60)
         print(" 1) 查看详细状态")
-        print(" 2) 测试所有节点（www.google.com）")
-        print(" 3) 测试当前节点")
+        print(" 2) 测试所有节点延迟（www.google.com）")
+        print(" 3) 测试当前节点（延迟 + 外网连通性）")
         print(" 4) 切换节点")
         print(" 5) 开关 TUN")
         print(" 6) 开关系统代理")
@@ -594,7 +650,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help=f"单节点超时毫秒数（默认 {DEFAULT_TIMEOUT}）",
     )
-    test.add_argument("--current", action="store_true", help="只测试当前节点")
+    test.add_argument("--current", action="store_true", help="只测试当前节点，并做真实外网 HTTP 检查")
     test.add_argument("--group", help="只测试指定分组的节点")
     test.set_defaults(func=cmd_test)
 
