@@ -24,6 +24,7 @@ in
         gc
         fonts
         nix
+        journald
 
         networking
         open-ssh
