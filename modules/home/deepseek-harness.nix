@@ -36,6 +36,9 @@
         #                               profile 的 node_modules；想跳过安装设
         #                               DSH_NIX_EXTERNAL_INSTALL=0）
         # 这里显式列出 web-app，与上游 presets.web 等价，作为加插件的基础。
+        # 注意：dsh-webui-auth@0.3.7 试过但不可用——它注册路由时没标
+        # `auth: "anonymous"`（0.3.0 的 core webserver 按路由 auth 分类），
+        # 结果 `/` 变 404、插件自己的登录页 401，等于锁死 UI；等上游适配再加。
         profiles.web = {
           bundles = [ pkgs.dsh.bundles.web-app ];
 
@@ -64,14 +67,25 @@
       };
 
       # 用户级 Web 服务：单元 `dsh-web`，`DSH_HOME=~/.dsh`（与 CLI 共用会话/凭据），
-      # 默认只监听 `127.0.0.1:3080`，随 default.target 自启（依赖系统侧 linger，
-      # 见 modules/nixos/default.nix）。远程访问请走 SSH/frp 隧道——dsh 官方明确
-      # 不建议把 Web 端点直接暴露到公网。
+      # 只监听 `127.0.0.1:3080`，随 default.target 自启（依赖系统侧 linger，
+      # 见 modules/nixos/default.nix）。远程访问走 frp 隧道：dsh 的 `/api` 与
+      # WebSocket 有浏览器信任栅栏，非回环 Host 必须列进 `trustedHosts`，否则
+      # 一律 403（实测：Host=h.k.tangbk.top 不加就 403，加上后变成 401=只差认证）。
       # 排查：systemctl --user status dsh-web / journalctl --user -u dsh-web -f
       services.dsh = {
         enable = true;
         profile = dsh.profiles.web.materializedName;
         port = 3080;
+
+        # 外网域名（经 frp 暴露，TLS 在隧道另一端终止）。`--trusted-host` 同时
+        # 喂给 client-connection.trustedHosts，HTTP API 与 WS 共用。
+        trustedHosts = [ "hk.tangbk.top" ];
+
+        # `--public-url` 只影响打印/打开的 URL 与 DSH_WEB_URL（不授予信任）。
+        extraArguments = [
+          "--public-url"
+          "https://hk.tangbk.top"
+        ];
 
         # 需要密钥类环境变量时（可指向 sops-nix 渲染的文件）：
         # environmentFile = "/run/secrets/dsh.env";   # 内含 DEEPSEEK_API_KEY=…
