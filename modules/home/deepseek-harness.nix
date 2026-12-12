@@ -77,14 +77,24 @@
         profile = dsh.profiles.web.materializedName;
         port = 3080;
 
-        # 外网域名（经 frp 暴露，TLS 在隧道另一端终止）。`--trusted-host` 同时
+        # 外网域名（经 frp 暴露，TLS 由 dsh 自己终结）。`--trusted-host` 同时
         # 喂给 client-connection.trustedHosts，HTTP API 与 WS 共用。
         trustedHosts = [ "hk.tangbk.top" ];
 
         # `--public-url` 只影响打印/打开的 URL 与 DSH_WEB_URL（不授予信任）。
+        # 证书来自 HK 上那份，拷到本机 ~/.config/dsh-tls/certs/（权限 600，绝不入库）：
+        # dsh 自己说 HTTPS 后 cookie 带 Secure、authority 与 Origin 都是 https，
+        # HK 上不用装反代，frp 只做裸 TCP 转发（remotePort=443 → localPort=3080）。
+        # 续期：HK 上换证后重拷这两份并 `systemctl --user restart dsh-web`
+        # （当前证书 notAfter=2027-02-05，ZeroSSL ECC）。
+        # 注意：文件缺失时 dsh 起不来，dsh-web 会按 RestartSec 反复重试。
         extraArguments = [
           "--public-url"
           "https://hk.tangbk.top"
+          "--tls-cert"
+          "${config.home.homeDirectory}/.config/dsh-tls/certs/fullchain.pem"
+          "--tls-key"
+          "${config.home.homeDirectory}/.config/dsh-tls/certs/privkey.pem"
         ];
 
         # 需要密钥类环境变量时（可指向 sops-nix 渲染的文件）：
