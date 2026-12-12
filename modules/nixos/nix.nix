@@ -39,8 +39,13 @@
 
           # 允许 GOPROXY 穿透沙箱（解决国内网络 proxy.golang.org 不可达问题）
           # impure-env 仅影响构建时环境，不破坏整体纯度
-          # 注意：每项必须写成 name=value，= 两侧不能有空格，否则会被静默解析成空映射
-          "impure-env" = "GOPROXY=https://goproxy.cn,direct";
+          # 注意：每项必须写成 name=value，= 两侧不能有空格，否则会被静默解析成空映射；
+          # 多项用空格分隔。
+          # NIX_NPM_REGISTRY 是 nixpkgs fetchNpmDeps/fetchPnpmDeps 认的 npm 镜像开关
+          # （会转成 pnpm/npm 的 --registry）。直连 registry.npmjs.org 在本机大量
+          # ECONNRESET（dsh 的 pnpm 依赖 FOD 两次都卡在大包下载），npmmirror 内容
+          # 与官方一致、哈希不变；若某个新包在镜像上还没同步，临时去掉该项再构建。
+          "impure-env" = "GOPROXY=https://goproxy.cn,direct NIX_NPM_REGISTRY=https://registry.npmmirror.com";
         };
       };
 
