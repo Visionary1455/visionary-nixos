@@ -20,11 +20,16 @@
             "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
             "https://mirror.iscas.ac.cn/nix-channels/store"
             "https://cache.nixos.org/"
+            # github:moraxyc/deepseek-harness.nix 的官方缓存：dsh（含数百个 bundle）
+            # 是 pnpm/Node 构建，没有缓存时首次 rebuild 要拉大量依赖。密钥取自其
+            # flake.nix 的 nixConfig（只追加，不覆盖上面的镜像）。
+            "https://deepseek-harness-nix.cachix.org"
           ];
           trusted-public-keys = [
             "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
             "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
             "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+            "deepseek-harness-nix.cachix.org-1:5NrkwLN9veNMhiINtU5ZeV4isXFhFsOwn6Ms7J1M+TA="
           ];
           # 增大下载缓存，防止大文件下载中断 (500MB)
           download-buffer-size = 524288000;

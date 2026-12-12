@@ -1,0 +1,80 @@
+# DeepSeek Harness（命令 `dsh`）—— DeepSeek 官方开源的 AI agent harness，
+# 「一切皆插件」：模型适配器、工具、会话、agent loop 都是 Cordis 插件。
+# 打包与集成来自社区 flake github:moraxyc/deepseek-harness.nix（nixpkgs 26.11 自带的
+# deepseek-harness 只有 0.2.2-rc.3，且没有服务与声明式 profile）；overlay 在
+# modules/nixos/deepseek-harness.nix 注入，见 flake.nix 的 inputs。
+#
+# 数据目录（DSH_HOME，默认 ~/.dsh）由 CLI 与用户服务共用：
+#   ~/.dsh/profiles/nix-web/{package.json,cordis.patch.yml,pnpm-workspace.yaml}
+#     profile 清单（组合包顺序 + 插件依赖）、profile 级 patch、pnpm 工作区设置
+#   ~/.dsh/cordis.patch.yml   home 级 patch（对所有 profile 生效，优先级最高）
+#   ~/.dsh/.credentials.yaml  模型 API Key（运行时写入，明文，禁止入库）
+# 层叠顺序：base 层 → bundles（按列表顺序，后者覆盖前者）→ profile patch → home patch。
+#
+# 声明式边界：profile 默认 `mode = "managed"`，activation 与每次 `dsh` 启动都会把
+# package.json / cordis.patch.yml / pnpm-workspace.yaml 恢复成 Nix 声明的内容；
+# 想改用 Web UI 的插件页 / Config Editor 自由编辑，把该 profile 的 mode 改成
+# `"mutable"`（只在目录不存在时播种一次，之后 Nix 不再接管）。改 managed profile
+# 的目录名/模式前先读上游迁移说明，否则可能触发「拒绝接管已有未纳管 profile」。
+{ inputs, ... }:
+{
+  flake.modules.homeManager.deepseek-harness =
+    { config, pkgs, ... }:
+    let
+      dsh = config.programs.dsh;
+    in
+    {
+      imports = [ inputs.deepseek-harness.homeModules.default ];
+
+      programs.dsh = {
+        enable = true;
+
+        # 唯一受 Nix 管理的 profile：`web`（materializedName = `nix-web`）。
+        # 后续装插件就往 bundles 里追加——两种写法可以混用：
+        #   pkgs.dsh.bundles.xxx        Nix 构建的 bundle（进 nix store，可离线）
+        #   "@scope/dsh-plugin@1.2.3"   外部 npm 包（launcher 首次启动时用 pnpm 装进
+        #                               profile 的 node_modules；想跳过安装设
+        #                               DSH_NIX_EXTERNAL_INSTALL=0）
+        # 这里显式列出 web-app，与上游 presets.web 等价，作为加插件的基础。
+        profiles.web = {
+          bundles = [ pkgs.dsh.bundles.web-app ];
+
+          # profile 级 patch：`id` 定位条目（替换整个 config / 禁用），或用
+          # `insert:` 插入新条目。例（改默认模型）：
+          #   {
+          #     id = "agent-default-model";
+          #     config = {
+          #       provider = "deepseek-official";
+          #       model = "deepseek-flash";
+          #     };
+          #   }
+          # 也可直接写 YAML 字符串（支持 `!!js` 表达式）。
+          patch = [ ];
+
+          # mode = "managed";  # 默认；改 "mutable" 则把 profile 交给 dsh 自己管
+        };
+
+        # 不带 `--profile` 时的默认 profile：保持 null，避免裸 `dsh` 去抢
+        # dsh-web 服务已占用的 3080 端口。一次性任务用 `dsh --profile headless "…"`。
+        defaultProfile = null;
+
+        # home 级 patch（~/.dsh/cordis.patch.yml），作用于所有 profile。
+        # null = 不管理该文件，交给 dsh 自己写。
+        patch = null;
+      };
+
+      # 用户级 Web 服务：单元 `dsh-web`，`DSH_HOME=~/.dsh`（与 CLI 共用会话/凭据），
+      # 默认只监听 `127.0.0.1:3080`，随 default.target 自启（依赖系统侧 linger，
+      # 见 modules/nixos/default.nix）。远程访问请走 SSH/frp 隧道——dsh 官方明确
+      # 不建议把 Web 端点直接暴露到公网。
+      # 排查：systemctl --user status dsh-web / journalctl --user -u dsh-web -f
+      services.dsh = {
+        enable = true;
+        profile = dsh.profiles.web.materializedName;
+        port = 3080;
+
+        # 需要密钥类环境变量时（可指向 sops-nix 渲染的文件）：
+        # environmentFile = "/run/secrets/dsh.env";   # 内含 DEEPSEEK_API_KEY=…
+      };
+    };
+}

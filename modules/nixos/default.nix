@@ -43,6 +43,7 @@ in
         niri
 
         clash-verge
+        deepseek-harness
       ];
 
       # 本地包定义统一来自 flake.overlays.default（packages/ 目录），

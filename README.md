@@ -11,7 +11,7 @@
 - **文件管理**：Dolphin（GUI，含 ark/KIO 全家桶）+ yazi（终端 TUI，带 PDF/视频/图片/压缩包预览）
 - **开发工具**：VSCode（Wayland IME + 微软 CDN 绕过）、opencode（AI 助手，常驻 server 服务）、Neovim（clangd LSP + lldb-dap 调试 + clang-format）、lazygit（TUI Git）、delta（Git diff 左右分栏）、全套 LSP（nix/nil、gopls、zls、typescript、lua、python 等）
 - **网络与远程**：NetworkManager、OpenSSH、wayvnc 远程桌面（VNC，端口 5900）、Clash Verge Rev（mihomo 内核，TUN 模式）
-- **服务**：ddns-go（阿里云 DDNS，IPv4/IPv6 双栈）、opencode server（端口 4096）、frpc + frpc-web（frp 客户端及本地 Web 管理面板）
+- **服务**：ddns-go（阿里云 DDNS，IPv4/IPv6 双栈）、opencode server（端口 4096）、DeepSeek Harness Web（端口 3080，仅 loopback）、frpc + frpc-web（frp 客户端及本地 Web 管理面板）
 - **硬件与系统**：AMD CPU/核显（nixos-hardware）、Mesa 图形栈、PipeWire 音频、蓝牙（overskride）、禁用睡眠
 - **游戏**：Steam（gamescope 会话）+ Lutris + MangoHud
 - **Nix 优化**：清华/ISCAS 镜像源（flake `nixConfig` + 系统级；首次部署需 `--accept-flake-config`）、自动 GC（14 天）、每周自动升级、500MB 下载缓冲、store 自动优化
@@ -109,6 +109,7 @@ nix fmt
 | `flatpak-module.nix` | Flatpak + 国内镜像（默认禁用） |
 | `virtualization.nix` | Docker + libvirt/QEMU 虚拟化（默认禁用） |
 | `clash-verge.nix` | Clash Verge Rev（mihomo 内核，TUN 模式 + serviceMode + 自启动） |
+| `deepseek-harness.nix` | 导入社区 flake `github:moraxyc/deepseek-harness.nix` 的 NixOS 模块：挂 `pkgs.dsh` overlay，并预留系统级 `programs.dsh`/`services.dsh` 选项（本机用 HM 侧的用户服务） |
 
 ### home（home-manager 侧）
 
@@ -134,6 +135,7 @@ nix fmt
 | `noctalia.nix` | Noctalia shell 全量配置 |
 | `obsidian.nix` | 官方 AppImage 版 Obsidian：Wayland 启动、obsidian:// 协议、图标与桌面入口 |
 | `ddns-go.nix` | ddns-go 用户级服务 + 配置（凭据经 sops-nix 模板注入） |
+| `deepseek-harness.nix` | DeepSeek Harness（`dsh`）：社区 flake 的 HM 模块，声明式 `web` profile（bundles/patch）+ 用户级 `dsh-web` 服务（127.0.0.1:3080） |
 | `opencode.nix` | opencode 配置（server/TUI 插件、AGENTS.md） |
 | `nix-skills.nix` | 引入 `nix-skills` Home Manager 模块，把 Nix/NixOS 技能集安装到 `~/.config/opencode/skills` |
 | `wayvnc.nix` | wayvnc VNC 用户服务与 sops 配置（绑定 niri 图形会话） |
@@ -276,6 +278,7 @@ journalctl --user -u frpc-web -f
 - **凭据保密**：所有密钥加密存于 `sops/secrets.yaml`（可安全入库），age 私钥在 `~/.config/sops/age/keys.txt`（严禁入库）。修改凭据后 `sops -e -i sops/secrets.yaml` 再 rebuild。
 - **unstable 引用**：内核不再来自 unstable（改用稳定分支的 `linuxPackages_latest`）；仅少数包（如 clash-verge）从 `inputs.nixpkgs-unstable.legacyPackages.<system>` 取。opencode 2（V2 CLI，命令名 `opencode2`）来自 flake input `llm-agents`（`github:numtide/llm-agents.nix`），不加 `nixpkgs.follows`（见 AGENTS.md）。
 - **`mutable` 文件**：`mutable = true` 的文件被复制而非软链接，且**必须同时 `force = true`**；从配置移除后目标文件不会自动删除。
+- **DeepSeek Harness（`dsh`）用社区 flake**：`inputs.deepseek-harness`（`github:moraxyc/deepseek-harness.nix`，带 `inputs.nixpkgs.follows`）由 `modules/nixos/deepseek-harness.nix` 导入其 NixOS 模块（挂 `pkgs.dsh` overlay + 声明系统级 `programs.dsh`/`services.dsh`，默认关）；用户侧在 `modules/home/deepseek-harness.nix`：声明式 profile `web`（materializedName `nix-web`）+ 用户单元 `dsh-web`（`DSH_HOME=~/.dsh`，`127.0.0.1:3080`，随 linger 自启）。**装插件**＝往 `programs.dsh.profiles.web.bundles` 追加 `pkgs.dsh.bundles.<name>`（Nix 构建）或外部 spec `"@scope/pkg@1.2.3"`（launcher 启动时用 pnpm 装进 profile）。profile 默认 `mode = "managed"`：activation 与每次启动都会把 `package.json`/`cordis.patch.yml`/`pnpm-workspace.yaml` 恢复成 Nix 声明的内容，想用 Web UI 插件页／Config Editor 自由改就把该 profile 改成 `"mutable"`。裸 `dsh` 没有默认 profile（避免抢 dsh-web 的 3080），一次性任务用 `dsh --profile headless "…"`。该 flake 的 pnpm 依赖 FOD 里有 `cdn.sheetjs.com` 的 tarball（国内直连必 ECONNRESET），所以 `flake.nix` 的 `nixConfig` 与 `modules/nixos/nix.nix` 都加了 `deepseek-harness-nix.cachix.org`（含公钥）；**没有这个缓存会在 `dsh-workspace-pnpm-deps` 上构建失败**。API Key 在 Web UI 的 Settings → Models 配置，落地为 `~/.dsh/.credentials.yaml`（明文，禁止入库）。
 - **系统版本**：flake 跟随 `nixos-26.11`；`stateVersion` 保持 `26.05` 不变（它只用于状态迁移，不随发行版升级而改）。
 - **linger**：用户级服务（ddns-go、opencode2-serve）开机自启依赖 `users.users.visionary.linger = true`。
 - **VSCode 下载地址**：直接用 nixpkgs 自带的 `update.code.visualstudio.com`（`modules/nixos/default.nix` 只加 Wayland/IME 的 `commandLineArgs`）。曾硬编码的 `vscodeCdnUrl` 会随版本失效、导致 hash mismatch，已移除；若该域名再次被墙，用 `curl -I https://update.code.visualstudio.com/<版本>/linux-x64/stable` 的重定向地址再覆盖 `fetchurl`。
@@ -294,6 +297,7 @@ journalctl --user -u frpc-web -f
 | nixpkgs | `github:nixos/nixpkgs` | `nixos-26.11` |
 | nixpkgs-unstable | `github:NixOS/nixpkgs` | `nixos-unstable` |
 | llm-agents | `github:numtide/llm-agents.nix` | — |
+| deepseek-harness | `github:moraxyc/deepseek-harness.nix` | — |
 | flake-parts | `github:hercules-ci/flake-parts` | — |
 | import-tree | `github:vic/import-tree` | — |
 | home-manager | `github:nix-community/home-manager` | `release-26.11` |

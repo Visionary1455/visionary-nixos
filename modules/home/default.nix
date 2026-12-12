@@ -17,6 +17,7 @@ in
         bat
         chrome
         ddns-go
+        deepseek-harness
         dolphin
         fastfetch
         frpc
