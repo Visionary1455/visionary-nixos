@@ -36,11 +36,17 @@
         #                               profile 的 node_modules；想跳过安装设
         #                               DSH_NIX_EXTERNAL_INSTALL=0）
         # 这里显式列出 web-app，与上游 presets.web 等价，作为加插件的基础。
-        # 注意：dsh-webui-auth@0.3.7 试过但不可用——它注册路由时没标
-        # `auth: "anonymous"`（0.3.0 的 core webserver 按路由 auth 分类），
-        # 结果 `/` 变 404、插件自己的登录页 401，等于锁死 UI；等上游适配再加。
+        # 登录闸门用 dsh-webui-oauth（Yuuz12/dsh-webui-auth 的增强替代版）：
+        # deny-by-default 包住 /api 与 /plugins，未登录的浏览器只能看到登录页，
+        # 拿不到任何接口/实时连接；账号密码在首次访问 /dsh-webui-oauth/login
+        # 时用 setup-token 创建（token 在 profile 的 .dsh-webui-auth/setup-token）。
+        # 注意：**不要**同时装原版 dsh-webui-auth——两者抢同一批路由，新版会
+        # 直接拒绝启动（原版在 0.3.0 上还会把 `/` 变 404，已弃用）。
         profiles.web = {
-          bundles = [ pkgs.dsh.bundles.web-app ];
+          bundles = [
+            pkgs.dsh.bundles.web-app
+            "dsh-webui-oauth@0.9.7"
+          ];
 
           # profile 级 patch：`id` 定位条目（替换整个 config / 禁用），或用
           # `insert:` 插入新条目。例（改默认模型）：
