@@ -90,7 +90,7 @@
         # 注意：文件缺失时 dsh 起不来，dsh-web 会按 RestartSec 反复重试。
         extraArguments = [
           "--public-url"
-          "https://hk.tangbk.top"
+          "https://hk.tangbk.top:13080"
           "--tls-cert"
           "${config.home.homeDirectory}/.config/dsh-tls/certs/fullchain.pem"
           "--tls-key"
