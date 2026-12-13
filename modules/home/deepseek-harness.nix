@@ -61,6 +61,15 @@
           patch = [ ];
 
           # mode = "managed";  # 默认；改 "mutable" 则把 profile 交给 dsh 自己管
+          #
+          # 本机用 mutable：manage 模式会在**每次启动/激活**把 package.json、
+          # cordis.patch.yml、pnpm-workspace.yaml 恢复成 Nix 声明的内容，于是
+          # Web UI 里装的插件（写 package.json）和模型设置（写
+          # cordis.patch.yml）一重启就没了。mutable 只在目录不存在时播种一次，
+          # 之后完全由 dsh/Web UI 维护。
+          # 代价：Nix 里改 bundles 不会自动同步到已有 profile；需要重置时手动
+          #   rm -rf ~/.dsh/profiles/nix-web && systemctl --user restart dsh-web
+          mode = "mutable";
         };
 
         # 不带 `--profile` 时的默认 profile：保持 null，避免裸 `dsh` 去抢
