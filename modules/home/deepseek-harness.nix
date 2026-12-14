@@ -115,5 +115,19 @@
         # 需要密钥类环境变量时（可指向 sops-nix 渲染的文件）：
         # environmentFile = "/run/secrets/dsh.env";   # 内含 DEEPSEEK_API_KEY=…
       };
+
+      # dsh-whale-widget 的浏览器信任（frp 反代场景必需）：当前 dsh 没有
+      # connection.requestRejection 栅栏，插件的回环/同源校验会把非回环 Host
+      # 一律 403。条目带端口匹配整条 authority（hk.tangbk.top:13080），
+      # 不带端口匹配 hostname。写接口另需 DSHW_ADMIN_HOSTS（默认空 = 只允许本机写）。
+      #
+      # 用 systemd drop-in 而不是 unit 选项：插件换版本、宿主加/减栅栏都不用动
+      # 服务定义；生效需 `systemctl --user daemon-reload && systemctl --user
+      # restart dsh-web`（home-manager switch 只换文件，不重载用户单元）。
+      xdg.configFile."systemd/user/dsh-web.service.d/10-dshw-trusted-hosts.conf".text = ''
+        [Service]
+        Environment="DSHW_TRUSTED_HOSTS=hk.tangbk.top:13080,hk.tangbk.top"
+        Environment="DSHW_ADMIN_HOSTS=hk.tangbk.top:13080,hk.tangbk.top"
+      '';
     };
-}
+  }
