@@ -54,11 +54,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1797018682,
-        "narHash": "sha256-gHQXoSNLxxir8JatQBWDGqgiiDMbmgqDPBjmEX7hqOQ=",
+        "lastModified": 1797654797,
+        "narHash": "sha256-Oe1TtYCa8TBmMT9TvNW4I+aRipP+YyhNSYAciyde0LE=",
         "owner": "moraxyc",
         "repo": "deepseek-harness.nix",
-        "rev": "bf3a880865f0d4421f654e280aecfc91cbe23d35",
+        "rev": "eb6889a76aaa10b52fe2705f58cf1edf8a19d0df",
         "type": "github"
       },
       "original": {
@@ -231,11 +231,11 @@
         "systems": "systems_2"
       },
       "locked": {
-        "lastModified": 1796842283,
-        "narHash": "sha256-JjubZlT56sJFzKNVwltl42tHGHgGxnZn20Au5ANEyOY=",
+        "lastModified": 1797663819,
+        "narHash": "sha256-cQbZxbu6cJGkExNsRvqoEcH/hxOPdI7Jk0NE3+q9VH4=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "f46e5c53ed027aa52192272dc151e9666922f3ff",
+        "rev": "9cfd562e3d368676edeae75825e4fc20cdb86357",
         "type": "github"
       },
       "original": {
